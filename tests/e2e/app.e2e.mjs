@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const base = process.env.TEST_BASE_URL ?? 'http://127.0.0.1:3000';
@@ -59,7 +60,7 @@ test('guest and signed-in pages pass the accessibility audit and fit small scree
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Horizontal scroll at ${width}px`);
-    await page.screenshot({ path: new URL(`page-${width}.png`, screenshots).pathname, fullPage: true });
+    await page.screenshot({ path: fileURLToPath(new URL(`page-${width}.png`, screenshots)), fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
   const small = await page.locator('button:visible, input:visible').evaluateAll((items) => items
