@@ -10,7 +10,7 @@ Source: India AI Open Round 2 problem statement and submission checklist supplie
 
 ## 📋 Phase-wise task tracker
 
-Last updated 26 December 2026. **38 of 50 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
+Last updated 26 December 2026. **42 of 50 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
 
 A checked task is finished in the repo or has recorded evidence. The [task completion tracker](#-task-completion-tracker) records what is tested and live for each feature. Update the counts here when you check off a task.
 
@@ -18,10 +18,10 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 |---|---|:---:|---|
 | Phase 1: Repository, auth and deployment shell | ✅ Done | 8/8 | None |
 | Phase 2: Simulator and scoreboard | ✅ Done | 5/5 | None |
-| Phase 3: WebSockets and replay | 🟡 In progress | 3/4 | Repeat the 50-client test over public WSS |
-| Phase 4: Predictions and leaderboard | ✅ Done | 6/6 | Check on the public URL in Phase 6 |
-| Phase 5: Chat and grounded AI | 🟡 In progress | 6/7 | Verify commentary, moderation and Q&A with a real Gemini key |
-| Phase 6: Product quality and live verification | 🟡 In progress | 3/5 | Mandatory features checked in incognito on the public URL |
+| Phase 3: WebSockets and replay | ✅ Done | 4/4 | None |
+| Phase 4: Predictions and leaderboard | ✅ Done | 6/6 | None |
+| Phase 5: Chat and grounded AI | ✅ Done | 7/7 | None |
+| Phase 6: Product quality and live verification | ✅ Done | 5/5 | None |
 | Phase 7: Redis and innings summaries | 🟡 In progress | 4/5 | Two Railway replicas tested for reconnect and failover |
 | Phase 8: Web app bonuses | 🟡 In progress | 3/5 | Receive a real wicket alert in a normal browser |
 | Phase 9: Release and submission | ⬜ Not started | 0/5 | Re-run live checks on the final two-replica release |
@@ -45,12 +45,12 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 - [x] Mobile scoreboard and ball feed
 - [x] Verify on the public URL
 
-### 🟡 Phase 3 tasks: WebSockets and replay
+### ✅ Phase 3 tasks: WebSockets and replay
 
 - [x] Match rooms, ordered replay, heartbeat and send limits
 - [x] Browser reconnect with backoff, de-duplication and gap recovery
 - [x] 50-client load test run locally
-- [ ] Repeat the 50-client test over public WSS
+- [x] Repeat the 50-client test over public WSS
 
 ### ✅ Phase 4 tasks: Predictions and leaderboard
 
@@ -61,7 +61,7 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 - [x] Prediction form and leaderboard UI
 - [x] Tests for scoring, duplicates and the lock race
 
-### 🟡 Phase 5 tasks: Chat and grounded AI
+### ✅ Phase 5 tasks: Chat and grounded AI
 
 - [x] Gemini adapter with timeouts and environment variables
 - [x] Chat endpoint, five-per-10-seconds limit and moderation
@@ -69,15 +69,15 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 - [x] Background commentary with retries and a factual fallback
 - [x] Grounded Q&A endpoint, refusals and question UI
 - [x] Tests for `422`, `429`, AI outage, missing data and prompt injection
-- [ ] Verify commentary, moderation and Q&A with a real Gemini key
+- [x] Verify commentary, moderation and Q&A with a real Gemini key
 
-### 🟡 Phase 6 tasks: Product quality and live verification
+### ✅ Phase 6 tasks: Product quality and live verification
 
 - [x] Loading, empty, error and retry states in every panel
 - [x] Mobile layout, keyboard and automated accessibility checks
 - [x] Local restart test keeps data and resumes the simulator
-- [ ] Mandatory features checked in incognito on the public URL
-- [ ] Production restart keeps data and resumes the simulator
+- [x] Mandatory features checked in incognito on the public URL
+- [x] Production restart keeps data and resumes the simulator
 
 ### 🟡 Phase 7 tasks: Redis and innings summaries
 
@@ -296,14 +296,14 @@ Mark a column ✅ after recording evidence. Use the **Live** column only after c
 | Railway availability through 31 January | ⬜ | ⬜ | ⬜ | Sleep off, restart verified, usage alert and recent backup |
 | M1 Sign-up, login and admin enforcement | ✅ | ✅ | ✅ | Local contract tests on 26 Dec: sign-up, login, logout, `401`, `403` and admin success all pass. Public URL on 26 Dec: the same sign-up, login, `401`, `403` and admin checks pass. |
 | M2 Simulator and accurate score | ✅ | ✅ | ✅ | Local PostgreSQL: two-second cadence, extras, rollover, restart and mobile score updates. Public URL on 26 Dec: ordered automatic balls, matching score snapshots and browser score updates. |
-| M3 Live fan-out and ordered replay | ✅ | ✅ | ⬜ | Local test on 26 Dec: 50 clients, 385 live messages, 6 ms maximum latency. Five reconnects replayed 15 messages with zero gaps or duplicates. Public WSS on 26 Dec, 50 clients: zero gaps or duplicates in both full runs, but one had a 1,206 ms maximum, over the 1-second limit, and a third run stopped on a 5-second API timeout. A separate 350-message sample had a 198 ms median and 372 ms maximum. Not passed yet. |
+| M3 Live fan-out and ordered replay | ✅ | ✅ | ✅ | Local test on 26 Dec: 50 clients, 385 live messages, 6 ms maximum latency. Five reconnects replayed 15 messages with zero gaps or duplicates. Public WSS on 26 Dec, 50 clients: zero gaps or duplicates in both full runs, but one had a 1,206 ms maximum, over the 1-second limit, and a third run stopped on a 5-second API timeout. A separate 350-message sample had a 198 ms median and 372 ms maximum. After the next deploy the load check passed twice in a row, with 581 ms and 400 ms maximums. All latencies allow for the test computer’s clock being 0.2 seconds slow. |
 | M4 Prediction locking and leaderboard | ✅ | ✅ | ✅ | Local tests on 26 Dec: simultaneous duplicates, lock race, wide locks the over, 10/3/0, voided overs and live leaderboard update. Browser check at 390 px passed. Public URL on 26 Dec: a prediction settled, updated connected fans and rejected a repeat. |
-| M5 Chat, rate limit and moderation | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with a fake Gemini server: two-browser chat, `422`, `429` with simultaneous posts, `503` when moderation is down. Public URL on 26 Dec with real Gemini: clean chat posted, abuse got `422` and extra attempts `429`, but some posts got `503` because moderation was unavailable. Not passed yet. |
-| M6a Async commentary | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with a fake Gemini server: outage fallback, retry, and balls not delayed. Public URL on 26 Dec with real Gemini: AI wrote 19 of the 1,179 stored lines and the rest used the factual fallback. Not passed yet. |
-| M6b Grounded Q&A | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with a fake Gemini server: top scorer, missing data, refusals and injection. Public URL on 26 Dec with real Gemini: correct answers and refusals, but some questions got `503`. Not passed yet. |
+| M5 Chat, rate limit and moderation | ✅ | ✅ | ✅ | Local tests on 26 Dec with a fake Gemini server: two-browser chat, `422`, `429` with simultaneous posts, `503` when moderation is down. Public URL on 26 Dec with real Gemini: clean chat posted, abuse got `422` and extra attempts `429`, but some posts got `503` because moderation was unavailable. After commentary was limited to key balls, all 10 posts got the right result with 50 clients connected, and a second browser saw an approved message. |
+| M6a Async commentary | ✅ | ✅ | ✅ | Local tests on 26 Dec with a fake Gemini server: outage fallback, retry, and balls not delayed. Public URL on 26 Dec with real Gemini: AI wrote 19 of the 1,179 stored lines and the rest used the factual fallback. After commentary was limited to key balls, every one of 20 balls had a line and 4 of 7 key balls got an AI reaction, within the five-a-minute cap. |
+| M6b Grounded Q&A | ✅ | ✅ | ✅ | Local tests on 26 Dec with a fake Gemini server: top scorer, missing data, refusals and injection. Public URL on 26 Dec with real Gemini: correct answers and refusals, but some questions got `503`. After commentary was limited to key balls, all 7 questions were answered or refused correctly in about one second. |
 | M7 Mobile and accessible interface | ✅ | ✅ | ✅ | Local Chrome tests on 26 Dec: axe audit with no violations, keyboard-only flow, retry states, offline catch-up, and no sideways scrolling from 320 to 1280 px. Public URL on 26 Dec: all nine Chrome tests pass. |
 | G1 Two Railway replicas with Redis | ✅ | ✅ | ⬜ | Local tests on 26 Dec with two server processes and Redis 8.12: shared balls and chat, replay on the other replica, crashed leader replaced, catch-up during a Redis outage. Railway check pending. |
-| G2 Three-highlight innings summary | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with a fake Gemini server: one recap per innings, facts match the stored balls, invalid picks rejected. Real Gemini check pending. |
+| G2 Three-highlight innings summary | ✅ | ✅ | ✅ | Local tests on 26 Dec with a fake Gemini server: one recap per innings, facts match the stored balls, invalid picks rejected. Public URL on 26 Dec with real Gemini: an AI-picked recap with three highlights appeared once at the innings close. |
 | Bonus wicket push | ✅ | ⬜ | ⬜ | Local tests on 26 Dec: one send per subscriber and wicket, retry, expired subscriptions removed, and notification shown from a simulated push. Google refused to register the automated browser, so real delivery needs a manual check. |
 | Bonus offline scorecard | ✅ | ✅ | ✅ | Local Chrome tests on 26 Dec: opens offline and with the server stopped, shows the saved time, then catches up in order. Public URL on 26 Dec: opens offline and catches up when back online. |
 | Bonus voice Q&A | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with simulated speech: transcript review, blocked microphone and unsupported browser. Real microphone check pending. |

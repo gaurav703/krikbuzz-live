@@ -95,11 +95,11 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | React and Express app, health check and database migrations | Implemented in Phase 1 and checked on the live app |
 | Fan sign-up, login, logout and admin role guard | Implemented in Phase 1 and checked on the live app |
 | Automatic live simulation, scoreboard and ordered HTTP ball history | Implemented in Phase 2 and checked on the live app |
-| WebSocket fan-out, reconnect replay and 50-client check | Implemented in Phase 3 and tested locally |
+| WebSocket fan-out, reconnect replay and 50-client check | Implemented in Phase 3 and checked on the live app |
 | Predictions, over settlement and live leaderboard | Implemented in Phase 4 and checked on the live app |
-| Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. With real Gemini on the live app, some chat posts and questions return `503`; fix pending. |
-| Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and tested locally |
-| Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes |
+| Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Checked on the live app with real Gemini. |
+| Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and checked on the live app |
+| Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps checked on the live app; the two-replica Railway check is pending. |
 | Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. Real push delivery and microphone checks pending. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
 | Live app | [krikbuzz-live-production-0505c990.up.railway.app](https://krikbuzz-live-production-0505c990.up.railway.app) |
@@ -114,4 +114,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Claude Code helped improve accessibility and error states in Phase 6, and wrote the browser and restart tests.
 - Claude Code helped build and test the Phase 7 Redis fan-out, leader election and innings recaps.
 - Claude Code helped build and test the Phase 8 wicket alerts, offline scorecard and voice input.
+- Claude Code ran the live checks and limited AI commentary so chat and questions keep working within Gemini’s request limit.
 - At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction to wickets, fours and sixes, and choose which stored stat answers a question.
