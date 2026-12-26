@@ -1,0 +1,18 @@
+import type { Pool } from 'pg';
+import type { Ball } from '../cricket/simulator.ts';
+
+export function parseSince(value: unknown): number | null {
+  if (value === undefined) return 0;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+  const seq = Number(value);
+  return Number.isSafeInteger(seq) && seq <= 2147483647 ? seq : null;
+}
+
+export async function readBalls(pool: Pool, matchId: string, since: number, limit: number | null = null) {
+  const { rows } = await pool.query<Ball>(`
+    SELECT 'ball' AS type, seq, innings, over_number AS "over", batter, bowler, bat_runs AS "batRuns", extras,
+      legal, wicket, extra_type AS "extraType", created_at AS "createdAt", score_after AS score
+    FROM deliveries WHERE match_id = $1 AND seq > $2 ORDER BY seq LIMIT $3
+  `, [matchId, since, limit]);
+  return rows;
+}

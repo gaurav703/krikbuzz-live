@@ -32,7 +32,13 @@ With the built app and a test database running, use `node --env-file-if-exists=.
 
 Open the home page and look for **Demo match**. While the API is running, the simulator bowls about every two seconds, even when nobody is watching. The teams play five overs each. An innings can finish early if the batting side loses ten wickets or reaches its target. After the second innings, the demo starts another match and continues the same delivery sequence.
 
-The score shows runs, wickets, overs, and run rate. The browser retrieves new balls by sequence over HTTP for this phase. Phase 3 will add WebSockets. Use `GET /api/matches/demo/balls?since=0` to read the stored deliveries, or pass the sequence you last received for incremental results. As an admin, call `POST /api/matches/demo/simulate` with a Bearer token to bowl one extra delivery on demand.
+The score shows runs, wickets, overs, and run rate. The browser loads the recent scorecard once and opens `/ws?matchId=demo&since=<seq>`. After a disconnect, it shows the previous score and reconnects with the last applied sequence. The server sends missed balls in order before resuming live updates. Use `GET /api/matches/demo/balls?since=0` to read the stored deliveries, or pass the sequence you last received for incremental results. As an admin, call `POST /api/matches/demo/simulate` with a Bearer token to bowl one extra delivery on demand.
+
+## Check WebSocket delivery
+
+Run `npm run test:load` against the running app on port 3000. Set `TEST_BASE_URL` to the public HTTPS origin to repeat the check over WSS. The script opens 50 clients, disconnects five for three deliveries, reconnects them with their own cursors, and verifies the order of replay and subsequent live balls. It measures live latency from the server's delivery timestamp to client receipt. Keep the test machine's clock synchronized with the server when testing a remote deployment.
+
+The unit suite also pauses a history read, injects concurrent updates, and verifies replay across multiple pages.
 
 ## Railway
 
@@ -45,7 +51,8 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | React and Express starter, health check and database migrations | Phase 1 starter |
 | Fan sign-up, login, logout and admin role guard | Phase 1 starter |
 | Automatic live simulation, scoreboard and ordered HTTP ball history | Implemented in Phase 2 |
-| WebSocket fan-out, predictions, chat and AI | Planned for later phases |
+| WebSocket fan-out, reconnect replay and 50-client check | Implemented in Phase 3 and tested locally |
+| Predictions, chat and AI | Planned for later phases |
 | Redis fan-out, innings summaries, wicket alerts, offline scorecard and voice input | Planned for later phases |
 | Public GitHub repo and Railway URL | Pending |
 
@@ -53,4 +60,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 
 - Codex helped create the project plan, user guide, Phase 1 scaffold, auth and migration code, and contract checks.
 - Codex helped implement the Phase 2 simulator, live scorecard, ball history, and verification.
+- Codex helped build and test the Phase 3 WebSocket hub, browser reconnect logic, and load script.
 - The application’s Gemini integration is planned for a later phase.

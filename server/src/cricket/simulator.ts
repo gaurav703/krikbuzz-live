@@ -5,6 +5,7 @@ export const deliveryIntervalMs = 2000;
 
 type Delivery = ReturnType<typeof applyDelivery>['delivery'];
 export type Ball = Delivery & { type: 'ball'; seq: number; createdAt: string };
+export type PublishBall = (matchId: string, ball: Ball) => void;
 type MatchRow = { latest_seq: number; last_delivery_at: Date | null };
 type SimulationResult = { ball: Ball; delay: number } | { ball: null; delay: number };
 
@@ -65,7 +66,7 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean }
   }
 }
 
-export function startDemoSimulator(pool: Pool) {
+export function startDemoSimulator(pool: Pool, publish: PublishBall) {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> = Promise.resolve();
@@ -73,7 +74,9 @@ export function startDemoSimulator(pool: Pool) {
   async function tick() {
     let delay = deliveryIntervalMs;
     try {
-      ({ delay } = await simulateDemoBall(pool));
+      const result = await simulateDemoBall(pool);
+      delay = result.delay;
+      if (result.ball) publish(demoMatchId, result.ball);
     } catch (error) {
       console.error('Demo simulator tick failed:', error instanceof Error ? error.message : 'Unknown error');
     }

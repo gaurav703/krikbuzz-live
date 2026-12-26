@@ -1,6 +1,6 @@
 # Krikbuzz Live architecture
 
-## Phase 2 runtime
+## Phase 3 runtime
 
 ```mermaid
 flowchart LR
@@ -8,6 +8,9 @@ flowchart LR
     A -->|Private connection| P[(PostgreSQL)]
     M[Pre-deploy migration command] --> P
     T[Simulator in the Node.js process] --> P
+    T -->|After commit| H[WebSocket hub]
+    H -->|Replay query| P
+    H -->|WSS| B
 ```
 
 The public app serves React and the HTTP API from one origin. PostgreSQL stores accounts and sessions and is reachable over Railway’s private network. The database migration command applies each numbered SQL file once and seeds the `demo` match. It can also provision a dedicated admin account when the environment supplies both admin values.
@@ -23,10 +26,18 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 
 1. The simulator takes a PostgreSQL row lock on `demo`. Automatic ticks check the last delivery time. Admin requests use the same lock to ensure simultaneous requests cannot allocate the same sequence.
 2. The rules engine calculates the outcome and next innings state. Wides and no-balls add to the score without adding a legal ball. Strike and chase state carry over from the stored innings.
-3. One transaction saves the delivery and its score snapshot, updates the innings, and advances the match sequence. On restart the simulator resumes from those rows. The browser polls `/api/matches/demo/balls?since=<seq>` and appends the ordered deliveries it missed.
+3. One transaction saves the delivery and its score snapshot, updates the innings, and advances the match sequence. On restart the simulator resumes from those rows. Both automatic ticks and admin requests publish their ball through the hub after the transaction commits.
+
+## WebSocket delivery and replay
+
+1. The browser opens `/ws?matchId=demo&since=120` after applying delivery 120. It keeps the last 18 balls and their score snapshots in session storage for reloads. New tabs load recent history through HTTP.
+2. The hub registers the socket in the match room before reading the latest sequence. If the latest sequence is 125, it reads deliveries 121 through 125 from PostgreSQL in order. Each JSON message carries `type: "ball"` and an integer `seq`.
+3. While that query is running, a commit for 126 advances the target sequence. The hub keeps reading ordered pages of up to 128 deliveries until the socket catches up. Only the cursor and highest known sequence need to be tracked for each replay. A late notification for a sequence already sent is ignored.
+4. Live sockets receive each new ball directly. A gap in server notifications triggers another history read. The hub pings clients every 15 seconds and drops stalled sockets or connections that exceed the 512 KiB output buffer limit.
+5. The browser ignores repeats, uses the HTTP history endpoint to repair unexpected gaps, and retries closed or silent sockets with exponential backoff and jitter. The last score stays visible while reconnecting.
 
 ## Trade-offs and later phases
 
 - One app instance keeps the initial deployment simple. When we add a second replica, Redis will broadcast committed events and PostgreSQL will remain the source for ordered replay and simulation coordination.
 - The web app keeps its Bearer session in browser session storage for tab reloads. Keep scripts and dependencies tightly controlled so they cannot read user sessions through injected JavaScript.
-- The automatic simulator and admin simulation endpoint run now. WebSocket fan-out, Redis, and AI jobs are planned for later phases. See [the project plan](PROJECT_PLAN.md) for that event flow and the exact API contract.
+- The automatic simulator and admin simulation endpoint run now. The hub currently publishes within one Node.js process. Redis and AI jobs are planned for later phases. See [the project plan](PROJECT_PLAN.md) for that event flow and the exact API contract.

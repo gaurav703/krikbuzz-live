@@ -88,7 +88,7 @@ The Docker build packages the React frontend with Express. Railway serves the we
 
 ### Phase 3 — WebSockets and reconnect replay
 
-- **M3 Realtime.** Open `/ws?matchId=demo&since=<lastSeq>`. Register the client for the match in replay mode and buffer live events while loading stored balls after `lastSeq`, ordered by `seq`. Send replay first, drain buffered events in order, skip overlaps, then switch to live delivery. Use bounded send queues and a heartbeat for inactive or slow clients. Repeat the match-scoped replay query as needed if internally paginated.
+- **M3 Realtime.** Open `/ws?matchId=demo&since=<lastSeq>`. Register the client for the match in replay mode and track the highest committed sequence while loading stored balls after `lastSeq`, ordered by `seq`. Send replay first, advance to that sequence, skip overlaps, then switch to live delivery. Use bounded send queues and a heartbeat for inactive or slow clients. Repeat the match-scoped replay query as needed if internally paginated.
 - Store the last applied sequence in the browser. Reconnect with backoff and pass that sequence. De-duplicate repeated balls and use the REST history endpoint to recover gaps. Show connection and reconnect status in the UI.
 - **Done when** 50 WebSocket clients on the public link receive every new ball within 1 second. Disconnect several clients for multiple balls, reconnect with their last applied sequence and verify they receive all missed balls exactly once in order before later live balls. Record client count, message loss and max delivery latency.
 
@@ -198,7 +198,7 @@ Check a box after recording evidence. Use the **Live** column only after checkin
 | Railway availability through 31 January | ☐ | ☐ | ☐ | Sleep off, restart verified, usage alert and recent backup |
 | M1 Sign-up, login and admin enforcement | ☐ | ☐ | ☐ | Auth contract output, `401`, `403`, admin success |
 | M2 Simulator and accurate score | ☑ | ☑ | ☐ | Local PostgreSQL: two-second cadence, extras, rollover, restart and mobile score updates |
-| M3 Live fan-out and ordered replay | ☐ | ☐ | ☐ | 50-client timing, message counts, reconnect trace |
+| M3 Live fan-out and ordered replay | ☑ | ☑ | ☐ | Local test on 26 Dec: 50 clients, 385 live messages, 6 ms maximum latency. Five reconnects replayed 15 messages with zero gaps or duplicates. Public WSS check pending. |
 | M4 Prediction locking and leaderboard | ☐ | ☐ | ☐ | Duplicate, lock race, 10/3/0 cases, live update |
 | M5 Chat, rate limit and moderation | ☐ | ☐ | ☐ | Two-browser chat, `422`, `429` |
 | M6a Async commentary | ☐ | ☐ | ☐ | Real AI commentary, outage and ball cadence checks |
@@ -235,6 +235,6 @@ The project rubric assigns 10 points for auth and roles, 12 for live feed and da
 
 ### Walkthrough rehearsal
 
-1. **How does a reconnecting fan catch up?** Show where the browser stores `lastSeq`, how the server buffers new deliveries during replay, and what prevents gaps or duplicate application.
+1. **How does a reconnecting fan catch up?** Show where the browser stores `lastSeq`, how the server tracks new deliveries during replay, and what prevents gaps or duplicate application.
 2. **How do you stop the AI from inventing stats?** Show the stored query behind a top-scorer answer, the validated inputs for commentary, and a question the API declines because the data can’t answer it.
 3. **What breaks first at 100,000 fans?** Explain how one server’s socket count, outbound bandwidth and replay bursts become limits. Describe what you would measure first and how multiple hubs, bounded buffers and durable replay would help.

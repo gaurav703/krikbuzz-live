@@ -1,10 +1,11 @@
+import { parseSince, readBalls } from '../db/balls.ts';
 import { Router } from 'express';
 import type { Pool } from 'pg';
 import { demoMatchId, initialInnings, scoreboard } from '../cricket/rules.ts';
-import { simulateDemoBall, type Ball } from '../cricket/simulator.ts';
+import { simulateDemoBall, type Ball, type PublishBall } from '../cricket/simulator.ts';
 import { authenticatedUser } from './auth.ts';
 
-export function matchRoutes(pool: Pool) {
+export function matchRoutes(pool: Pool, publish: PublishBall) {
   const router = Router();
   router.use((_request, response, next) => {
     response.set('Cache-Control', 'no-store');
@@ -21,9 +22,8 @@ export function matchRoutes(pool: Pool) {
   });
 
   router.get('/:id/balls', async (request, response) => {
-    const raw = request.query.since;
-    const since = raw === undefined ? 0 : typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN;
-    if (!Number.isSafeInteger(since) || since < 0 || since > 2147483647) {
+    const since = parseSince(request.query.since);
+    if (since === null) {
       response.status(400).json({ error: 'since must be a non-negative delivery sequence number.' });
       return;
     }
@@ -31,12 +31,8 @@ export function matchRoutes(pool: Pool) {
       response.status(404).json({ error: 'Match not found.' });
       return;
     }
-    const { rows } = await pool.query<Ball>(`
-      SELECT 'ball' AS type, seq, innings, over_number AS "over", batter, bowler, bat_runs AS "batRuns", extras,
-        legal, wicket, extra_type AS "extraType", created_at AS "createdAt", score_after AS score
-      FROM deliveries WHERE match_id = $1 AND seq > $2 ORDER BY seq
-    `, [request.params.id, since]);
-    response.json({ balls: rows });
+    const balls = await readBalls(pool, request.params.id, since);
+    response.json({ balls });
   });
 
   router.post('/:id/simulate', async (request, response) => {
@@ -54,6 +50,7 @@ export function matchRoutes(pool: Pool) {
       return;
     }
     const { ball } = await simulateDemoBall(pool, { manual: true });
+    if (ball) publish(demoMatchId, ball);
     response.json({ ball });
   });
   return router;

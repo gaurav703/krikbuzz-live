@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import { createMatchHub } from './realtime/hub.ts';
 import express, { type ErrorRequestHandler } from 'express';
 import { fileURLToPath } from 'node:url';
 import { createPool } from './db/pool.ts';
@@ -7,6 +9,8 @@ import { startDemoSimulator } from './cricket/simulator.ts';
 
 const pool = createPool();
 const app = express();
+const server = createServer(app);
+const hub = createMatchHub(server, pool);
 app.disable('x-powered-by');
 app.use('/api', express.json({ limit: '8kb' }));
 app.get('/api/health', async (_request, response) => {
@@ -18,7 +22,7 @@ app.get('/api/health', async (_request, response) => {
   }
 });
 app.use('/api/auth', authRoutes(pool));
-app.use('/api/matches', matchRoutes(pool));
+app.use('/api/matches', matchRoutes(pool, hub.publish));
 app.use('/api', (_request, response) => response.status(404).json({ error: 'API route not found.' }));
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))));
 
@@ -37,10 +41,11 @@ const handleError: ErrorRequestHandler = (error, _request, response, _next) => {
 app.use(handleError);
 
 const port = Number(process.env.PORT ?? 3000);
-const server = app.listen(port, '0.0.0.0', () => console.log('Krikbuzz Live listening:', server.address()));
-const stopSimulator = startDemoSimulator(pool);
+server.listen(port, '0.0.0.0', () => console.log('Krikbuzz Live listening:', server.address()));
+const stopSimulator = startDemoSimulator(pool, hub.publish);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
+    hub.close();
     const stopped = stopSimulator();
     server.close(() => { void stopped.then(() => pool.end()); });
   });

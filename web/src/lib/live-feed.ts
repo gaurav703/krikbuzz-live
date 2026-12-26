@@ -1,0 +1,184 @@
+import { useEffect, useState } from 'react';
+
+export type Score = {
+  innings: number;
+  matchNumber: number;
+  inningsInMatch: number;
+  battingTeam: string;
+  battingShortName: string;
+  bowlingTeam: string;
+  bowlingShortName: string;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  maxOvers: number;
+  runRate: number;
+  target: number | null;
+  completed: boolean;
+};
+
+export type Ball = {
+  type: 'ball';
+  seq: number;
+  innings: number;
+  over: number;
+  batter: string;
+  bowler: string;
+  batRuns: number;
+  extras: number;
+  extraType: 'wide' | 'no-ball' | null;
+  wicket: boolean;
+  score: Score;
+};
+
+type Match = { id: string; latestSeq: number; score: Score };
+type Feed = { score: Score; balls: Ball[] };
+const historySize = 18;
+
+const cacheKey = 'krikbuzz:demo:feed';
+type Connection = 'loading' | 'live' | 'retrying';
+
+function savedFeed(): Feed | undefined {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null');
+    if (cached?.score && Array.isArray(cached.balls) && Number.isInteger(cached.balls.at(-1)?.seq)) {
+      return cached;
+    }
+  } catch {
+    // Storage may be unavailable in a private browser session.
+  }
+}
+
+async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(path, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) });
+  if (!response.ok) throw new Error('Match data unavailable');
+  return response.json();
+}
+
+export function useLiveMatch() {
+  const [feed, setFeed] = useState<Feed>();
+  const [connection, setConnection] = useState<Connection>('loading');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let snapshot = savedFeed();
+    let cursor = snapshot?.balls.at(-1)?.seq ?? 0;
+    let socket: WebSocket | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let watchdog: ReturnType<typeof setTimeout>;
+    let attempts = 0;
+    if (snapshot) setFeed(snapshot);
+
+    function apply(balls: Ball[], initialScore?: Score) {
+      const fresh = balls.filter((ball) => ball.seq > cursor);
+      if (!fresh.length && !initialScore) return;
+      for (const [index, ball] of fresh.entries()) {
+        if (ball.seq !== cursor + index + 1 || !ball.score) throw new Error('Gap in match history');
+      }
+      const last = fresh.at(-1);
+      const score = last?.score ?? initialScore;
+      if (!score) return;
+      cursor = last?.seq ?? cursor;
+      snapshot = { score, balls: [...(snapshot?.balls ?? []), ...fresh].slice(-historySize) };
+      setFeed(snapshot);
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify(snapshot));
+      } catch {
+        // The in-memory cursor still handles reconnects in this tab.
+      }
+    }
+
+    function retry(repairGap = false) {
+      clearTimeout(watchdog);
+      clearTimeout(retryTimer);
+      socket?.close();
+      socket = undefined;
+      if (signal.aborted) return;
+      setConnection('retrying');
+      const delay = Math.min(10000, 500 * 2 ** attempts++) + Math.random() * 250;
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        void connect(repairGap);
+      }, delay);
+    }
+
+    async function connect(repairGap = false) {
+      try {
+        if (!snapshot) {
+          const { matches } = await getJson<{ matches: Match[] }>('/api/matches', signal);
+          const demo = matches.find((match) => match.id === 'demo');
+          if (!demo) throw new Error('Demo match unavailable');
+          cursor = Math.max(0, demo.latestSeq - historySize);
+          const { balls } = await getJson<{ balls: Ball[] }>(`/api/matches/demo/balls?since=${cursor}`, signal);
+          if (signal.aborted) return;
+          apply(balls, demo.score);
+        } else if (repairGap) {
+          const { balls } = await getJson<{ balls: Ball[] }>(`/api/matches/demo/balls?since=${cursor}`, signal);
+          if (signal.aborted) return;
+          apply(balls);
+        }
+
+        const url = new URL('/ws', location.href);
+        url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        url.searchParams.set('matchId', 'demo');
+        url.searchParams.set('since', String(cursor));
+        const active = new WebSocket(url);
+        socket = active;
+
+        function watch() {
+          clearTimeout(watchdog);
+          // The demo produces a ball every two seconds. A silent connection may
+          // survive a network switch without the browser receiving a close frame.
+          watchdog = setTimeout(() => retry(), 10000);
+        }
+        watch();
+        active.onmessage = (event) => {
+          if (socket !== active || signal.aborted) return;
+          try {
+            const ball = JSON.parse(event.data);
+            if (ball.type !== 'ball') return;
+            apply([ball]);
+            attempts = 0;
+            setConnection('live');
+            watch();
+          } catch {
+            retry(true);
+          }
+        };
+        active.onclose = (event) => {
+          if (socket !== active || signal.aborted) return;
+          if (event.code === 1008) {
+            // A recreated demo database can have a lower sequence than this tab.
+            snapshot = undefined;
+            cursor = 0;
+          }
+          retry();
+        };
+      } catch {
+        retry(repairGap);
+      }
+    }
+
+    window.addEventListener('offline', () => {
+      if (socket) retry();
+    }, { signal });
+    window.addEventListener('online', () => {
+      if (retryTimer === undefined) return;
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+      void connect();
+    }, { signal });
+
+    void connect();
+    return () => {
+      controller.abort();
+      clearTimeout(retryTimer);
+      clearTimeout(watchdog);
+      socket?.close();
+    };
+  }, []);
+
+  return { feed, connection };
+}
