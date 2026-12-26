@@ -13,6 +13,8 @@ const teams = [
   },
 ] as const;
 
+export const playerNames: readonly string[] = teams.flatMap(({ players }) => [...players]);
+
 export type InningsState = {
   number: number;
   runs: number;

@@ -38,7 +38,9 @@ test('automatic demo deliveries have ordered sequence numbers and matching score
     previous = ball.score;
   }
   const history = await deliveriesSince(before.latestSeq);
-  assert.deepEqual(history.slice(0, balls.length), balls);
+  // Commentary is added after the ball, so it may appear between the two reads.
+  const facts = ({ commentary, ...ball }) => ball;
+  assert.deepEqual(history.slice(0, balls.length).map(facts), balls.map(facts));
   assert.deepEqual(await deliveriesSince(2147483647), []);
 });
 

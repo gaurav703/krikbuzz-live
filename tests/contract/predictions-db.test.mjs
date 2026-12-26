@@ -2,39 +2,29 @@
 // outcomes are deterministic and the running demo is untouched.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import pg from 'pg';
 import { simulateDemoBall } from '../../server/dist/cricket/simulator.js';
 import { readLeaderboard, readPredictions, settleOver, submitPrediction } from '../../server/dist/db/predictions.js';
+import { createTestSchema } from '../support/schema.mjs';
 
 const connectionString = process.env.DATABASE_URL;
 const skip = !connectionString && 'Set DATABASE_URL to run';
-const schema = `test_${randomUUID().replaceAll('-', '')}`;
 const runs = (batRuns) => ({ kind: 'runs', batRuns });
-let setup;
+let database;
 let pool;
 
 before(async () => {
   if (skip) return;
-  setup = new pg.Pool({ connectionString, max: 1 });
-  await setup.query(`CREATE SCHEMA ${schema}`);
-  pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
-  const directory = new URL('../../db/migrations/', import.meta.url);
-  for (const name of (await readdir(directory)).sort()) await pool.query(await readFile(new URL(name, directory), 'utf8'));
+  database = await createTestSchema(connectionString);
+  pool = database.pool;
 });
 
-after(async () => {
-  if (skip) return;
-  await pool?.end();
-  await setup.query(`DROP SCHEMA ${schema} CASCADE`);
-  await setup.end();
-});
+after(() => database?.drop());
 
 beforeEach(async () => {
   if (skip) return;
-  await pool.query('TRUNCATE predictions, deliveries, innings, users CASCADE');
+  await pool.query('TRUNCATE jobs, predictions, deliveries, innings, users CASCADE');
   await pool.query('UPDATE matches SET latest_seq = 0, last_delivery_at = NULL');
 });
 

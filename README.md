@@ -40,6 +40,16 @@ Signed-in fans pick `0-5`, `6-10` or `11+` runs for the next over. The first del
 
 `tests/contract/predictions-db.test.mjs` checks scoring and the lock race in a temporary PostgreSQL schema. It skips unless `DATABASE_URL` is set, so load `.env` as shown above.
 
+## Chat and AI
+
+Create a Gemini API key in Google AI Studio and set `GEMINI_API_KEY` in `.env` or Railway Variables. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`. Without a key, commentary shows facts only, common questions still work, and chat posts return `503` because messages can’t be reviewed.
+
+- **Chat** allows five attempts per fan in any 10 seconds. Abuse returns `422` and extra attempts return `429`.
+- **Commentary** calls Gemini only while a fan is connected. Other balls get a factual line, which keeps API usage down.
+- **Ask the match** is open to guests, with up to 20 questions per minute from one address.
+
+To try these features without a key, run `PORT=4010 node tests/support/fake-gemini.mjs` and start the app with `GEMINI_API_KEY=fake GEMINI_API_URL=http://127.0.0.1:4010`. `tests/contract/chat-ai.test.mjs` needs only `DATABASE_URL`.
+
 ## Check WebSocket delivery
 
 Run `npm run test:load` against the running app on port 3000. Set `TEST_BASE_URL` to the public HTTPS origin to repeat the check over WSS. The script opens 50 clients, disconnects five for three deliveries, reconnects them with their own cursors, and verifies the order of replay and subsequent live balls. It measures live latency from the server's delivery timestamp to client receipt. Keep the test machine's clock synchronized with the server when testing a remote deployment.
@@ -59,7 +69,7 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Automatic live simulation, scoreboard and ordered HTTP ball history | Implemented in Phase 2 |
 | WebSocket fan-out, reconnect replay and 50-client check | Implemented in Phase 3 and tested locally |
 | Predictions, over settlement and live leaderboard | Implemented in Phase 4 and tested locally |
-| Chat and AI | Planned for later phases |
+| Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Real Gemini check pending. |
 | Redis fan-out, innings summaries, wicket alerts, offline scorecard and voice input | Planned for later phases |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
 | Railway URL | Pending |
@@ -70,4 +80,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Codex helped implement the Phase 2 simulator, live scorecard, ball history, and verification.
 - Codex helped build and test the Phase 3 WebSocket hub, browser reconnect logic, and load script.
 - Claude Code helped build and test the Phase 4 predictions, settlement and leaderboard, and wrote `CLAUDE.md` and the task tracker.
-- The application’s Gemini integration is planned for a later phase.
+- Claude Code helped build and test the Phase 5 chat, moderation, commentary and grounded Q&A.
+- At runtime the app uses Gemini to moderate chat, write a short reaction after each ball, and choose which stored stat answers a question.

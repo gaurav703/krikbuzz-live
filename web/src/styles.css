@@ -41,8 +41,8 @@ input { width: 100%; background: #12201a; border: 1px solid #608175; padding: .6
 button { cursor: pointer; border: 0; background: #a6dfb7; color: #14231a; font-weight: 650; padding: .5rem .8rem; }
 button:disabled { opacity: .65; cursor: wait; }
 button.switch { margin-top: .5rem; background: transparent; color: #a6dfb7; padding-inline: 0; text-align: left; }
-.prediction-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
-.prediction-panels .panel { max-width: none; }
+.panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.panel-grid .panel { max-width: none; }
 .prediction-over { font-weight: 650; }
 .buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
 h3 { margin: 1.5rem 0 .5rem; font-size: 1rem; }
@@ -54,6 +54,13 @@ h3 { margin: 1.5rem 0 .5rem; font-size: 1rem; }
 .leaderboard th, .leaderboard td { padding: .55rem .4rem; border-bottom: 1px solid #365248; overflow-wrap: anywhere; }
 .leaderboard th:last-child, .leaderboard td:last-child { text-align: right; }
 .leaderboard tr[data-you='true'] { background: #294738; font-weight: 650; }
+.chat-log { max-height: 20rem; overflow-y: auto; margin: 0 0 1rem; padding: 0; list-style: none; }
+.chat-log li { padding-block: .5rem; border-bottom: 1px solid #365248; overflow-wrap: anywhere; }
+.chat-log strong { display: block; color: #a6dfb7; font-size: .875rem; }
+.suggestions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem 0; }
+.suggestions button { background: #294738; color: #d5f5e0; font-size: .875rem; }
+.answer { margin: 1rem 0 0; padding: .85rem; border-radius: .5rem; background: #294738; overflow-wrap: anywhere; }
+.answer span { display: block; margin-bottom: .3rem; color: #c3d7cb; font-size: .875rem; }
 :focus-visible { outline: 3px solid #e9c567; outline-offset: 3px; }
 .error { color: #ffc6b7; margin: 0; }
 @media (max-width: 360px) { main { padding-inline: .85rem; } }

@@ -104,7 +104,7 @@ export function Predictions({ live, session, onSessionExpired }: Props) {
   }
 
   return (
-    <div className="prediction-panels">
+    <div className="panel-grid">
       <section className="panel" aria-labelledby="predictions-heading">
         <h2 id="predictions-heading">Predict the next over</h2>
         {!target && <p className="score-message">Waiting for the live match…</p>}

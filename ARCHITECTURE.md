@@ -20,7 +20,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 - `users` stores a normalized unique email, display name, Argon2id password hash, and role. Sign-up always creates a fan.
 - `sessions` stores a SHA-256 digest of a random Bearer token and an expiry. The API reads the user’s current role on the server. Signing out removes that session.
 - `matches` stores the latest sequence and last delivery time. `innings` stores runs, wickets, legal balls, batter positions and free-hit state. `deliveries` stores each outcome with its score snapshot. `(match_id, seq)` uniquely identifies a delivery over the lifetime of the demo.
-- `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `jobs` supports later background commentary, recap, and notification delivery.
+- `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `chat_attempts` holds recent post times for the rate limit. `jobs` holds one commentary job per delivery until it finishes, and will support recaps and notifications.
 
 ## How a delivery becomes a score
 
@@ -44,10 +44,23 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 
 `POST /api/matches/:id/predictions` returns `201`, or `409` with a `code` of `locked` or `duplicate`. `GET` on the same path returns the signed-in fan’s ten latest predictions. `GET /api/matches/:id/leaderboard` is public.
 
+## Chat and grounded AI
+
+The Gemini adapter in `server/src/ai/gemini.ts` requests JSON that matches a schema. It applies a timeout and reports each failure as blocked, rate-limited, or unavailable.
+
+- **Chat.** A post passes the session check, validation, the rate limit, and moderation before it is saved and broadcast. A per-fan PostgreSQL lock keeps the limit correct for simultaneous posts. A short word list blocks obvious abuse and Gemini reviews the rest. If there is no verdict, the API returns `503` and publishes nothing.
+- **Commentary.** The delivery transaction adds a job, and a separate worker processes it, so Gemini can’t delay a ball. The server writes the facts, such as bowler, batter and result. Gemini adds one reaction sentence, which is dropped if it contains numbers, names, shots or outcomes. After one retry the factual line is used alone. A rate limit pauses commentary calls for a minute. Updates go out as `{"type":"commentary","ballSeq":120,...}`.
+- **Ask the match.** Gemini receives only the question and chooses a topic, scope and player from fixed lists. `server/src/cricket/stats.ts` computes the answer from the current match’s stored balls. An injected instruction can at most select a different lookup. Other questions get a refusal.
+
+`GET /api/matches/:id/chat` returns the 50 latest messages. Chat and commentary messages have no `seq` and aren’t replayed, so the browser reloads them over HTTP after a reconnect.
+
 ## Trade-offs and later phases
+
+- The question limit is counted in memory by each process, so two replicas allow twice as many.
+- Commentary calls stop when nobody is watching. One call every two seconds would otherwise be about 43,000 a day.
 
 - The leaderboard is calculated from all predictions for the match after each settled over. If that becomes slow, store running totals per fan.
 
 - One app instance keeps the initial deployment simple. When we add a second replica, Redis will broadcast committed events and PostgreSQL will remain the source for ordered replay and simulation coordination.
 - The web app keeps its Bearer session in browser session storage for tab reloads. Keep scripts and dependencies tightly controlled so they cannot read user sessions through injected JavaScript.
-- The automatic simulator and admin simulation endpoint run now. The hub currently publishes within one Node.js process. Redis and AI jobs are planned for later phases. See [the project plan](PROJECT_PLAN.md) for that event flow and the exact API contract.
+- The automatic simulator and admin simulation endpoint run now. The hub currently publishes within one Node.js process. Redis fan-out is planned for a later phase. See [the project plan](PROJECT_PLAN.md) for that event flow and the exact API contract.

@@ -4,6 +4,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { Ball } from '../cricket/simulator.ts';
 import { parseSince, readBalls } from '../db/balls.ts';
 
+export type Broadcast = (matchId: string, update: { type: string; [field: string]: unknown }) => void;
+
 const replayPageSize = 128;
 const maxBufferedBytes = 512 * 1024;
 
@@ -103,10 +105,12 @@ export function createMatchHub(server: Server, pool: Pool) {
 
   // For updates outside the delivery sequence. They are not replayed, so clients
   // reload the matching HTTP endpoint when they reconnect.
-  function broadcast(matchId: string, update: { type: string; [field: string]: unknown }) {
+  const broadcast: Broadcast = (matchId, update) => {
     const message = JSON.stringify(update);
     for (const fan of rooms.get(matchId) ?? []) sendText(fan.socket, message);
-  }
+  };
+
+  const hasFans = (matchId: string) => rooms.has(matchId);
 
   const heartbeat = setInterval(() => {
     for (const socket of sockets.clients) {
@@ -125,5 +129,5 @@ export function createMatchHub(server: Server, pool: Pool) {
     sockets.close();
     for (const socket of sockets.clients) socket.terminate();
   }
-  return { publish, broadcast, close };
+  return { publish, broadcast, hasFans, close };
 }

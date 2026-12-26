@@ -22,6 +22,7 @@ npm run test:load    # 50-client WebSocket check; needs the app running
 ```
 
 - Contract tests create accounts, so use a disposable database. Set `TEST_BASE_URL` to test another origin.
+- Database tests create a temporary schema through `tests/support/schema.mjs` and skip unless `DATABASE_URL` is set. AI tests never call Gemini; use `tests/support/fake-gemini.mjs` to run the app without a key.
 - The admin test skips unless `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set. Load them for a direct run with `node --env-file-if-exists=.env --test tests/contract/*.test.mjs`.
 
 ## Code conventions

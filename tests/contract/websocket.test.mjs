@@ -33,6 +33,7 @@ test('WebSocket replay matches HTTP history and then continues live', { timeout:
     });
   });
   const { balls: stored } = await (await fetch(`${base}/api/matches/demo/balls?since=${cursor}`)).json();
-  assert.deepEqual(balls, stored.slice(0, balls.length));
+  const facts = ({ commentary, ...ball }) => ball;
+  assert.deepEqual(balls.map(facts), stored.slice(0, balls.length).map(facts));
   assert.deepEqual(balls.map(({ seq }) => seq), Array.from({ length: balls.length }, (_, i) => cursor + i + 1));
 });

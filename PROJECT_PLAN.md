@@ -10,7 +10,7 @@ Source: India AI Open Round 2 problem statement and submission checklist supplie
 
 ## 📋 Phase-wise task tracker
 
-Last updated 26 December 2026. **20 of 45 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
+Last updated 26 December 2026. **26 of 46 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
 
 A checked task is finished in the repo or has recorded evidence. The [task completion tracker](#-task-completion-tracker) records what is tested and live for each feature. Update the counts here when you check off a task.
 
@@ -20,7 +20,7 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 | Phase 2: Simulator and scoreboard | 🟡 In progress | 4/5 | Verify on the public URL |
 | Phase 3: WebSockets and replay | 🟡 In progress | 3/4 | Repeat the 50-client test over public WSS |
 | Phase 4: Predictions and leaderboard | ✅ Done | 6/6 | Check on the public URL in Phase 6 |
-| Phase 5: Chat and grounded AI | ⬜ Not started | 0/6 | Gemini adapter with timeouts and environment variables |
+| Phase 5: Chat and grounded AI | 🟡 In progress | 6/7 | Verify commentary, moderation and Q&A with a real Gemini key |
 | Phase 6: Product quality and live verification | ⬜ Not started | 0/4 | Loading, empty, error and retry states in every panel |
 | Phase 7: Redis and innings summaries | ⬜ Not started | 0/4 | Redis fan-out for ball, commentary, chat and leaderboard events |
 | Phase 8: Web app bonuses | ⬜ Not started | 0/3 | Wicket push notifications |
@@ -61,14 +61,15 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 - [x] Prediction form and leaderboard UI
 - [x] Tests for scoring, duplicates and the lock race
 
-### ⬜ Phase 5 tasks: Chat and grounded AI
+### 🟡 Phase 5 tasks: Chat and grounded AI
 
-- [ ] Gemini adapter with timeouts and environment variables
-- [ ] Chat endpoint, five-per-10-seconds limit and moderation
-- [ ] Chat broadcast, recent messages and chat UI
-- [ ] Background commentary with retries and a factual fallback
-- [ ] Grounded Q&A endpoint, refusals and question UI
-- [ ] Tests for `422`, `429`, AI outage, missing data and prompt injection
+- [x] Gemini adapter with timeouts and environment variables
+- [x] Chat endpoint, five-per-10-seconds limit and moderation
+- [x] Chat broadcast, recent messages and chat UI
+- [x] Background commentary with retries and a factual fallback
+- [x] Grounded Q&A endpoint, refusals and question UI
+- [x] Tests for `422`, `429`, AI outage, missing data and prompt injection
+- [ ] Verify commentary, moderation and Q&A with a real Gemini key
 
 ### ⬜ Phase 6 tasks: Product quality and live verification
 
@@ -293,9 +294,9 @@ Mark a column ✅ after recording evidence. Use the **Live** column only after c
 | M2 Simulator and accurate score | ✅ | ✅ | ⬜ | Local PostgreSQL: two-second cadence, extras, rollover, restart and mobile score updates |
 | M3 Live fan-out and ordered replay | ✅ | ✅ | ⬜ | Local test on 26 Dec: 50 clients, 385 live messages, 6 ms maximum latency. Five reconnects replayed 15 messages with zero gaps or duplicates. Public WSS check pending. |
 | M4 Prediction locking and leaderboard | ✅ | ✅ | ⬜ | Local tests on 26 Dec: simultaneous duplicates, lock race, wide locks the over, 10/3/0, voided overs and live leaderboard update. Browser check at 390 px passed. |
-| M5 Chat, rate limit and moderation | ⬜ | ⬜ | ⬜ | Two-browser chat, `422`, `429` |
-| M6a Async commentary | ⬜ | ⬜ | ⬜ | Real AI commentary, outage and ball cadence checks |
-| M6b Grounded Q&A | ⬜ | ⬜ | ⬜ | Top scorer, missing data and injection tests |
+| M5 Chat, rate limit and moderation | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with a fake Gemini server: two-browser chat, `422`, `429` with simultaneous posts, `503` when moderation is down. Real Gemini check pending. |
+| M6a Async commentary | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with a fake Gemini server: outage fallback, retry, and balls not delayed. Real AI commentary pending. |
+| M6b Grounded Q&A | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with a fake Gemini server: top scorer, missing data, refusals and injection. Real Gemini check pending. |
 | M7 Mobile and accessible interface | ⬜ | ⬜ | ⬜ | Mobile screenshot, keyboard and states verified |
 | G1 Two Railway replicas with Redis | ⬜ | ⬜ | ⬜ | Dual-replica broadcast, reconnect and simulator failover trace |
 | G2 Three-highlight innings summary | ⬜ | ⬜ | ⬜ | Recap compared with stored innings stats |

@@ -30,13 +30,16 @@ export type Ball = {
   extraType: 'wide' | 'no-ball' | null;
   wicket: boolean;
   score: Score;
+  commentary?: string | null;
 };
+
+export type ChatMessage = { id: string; userId: string; name: string; text: string; createdAt: string };
 
 type Match = { id: string; latestSeq: number; score: Score };
 type Feed = { score: Score; balls: Ball[] };
 export type LeaderboardEntry = { rank: number; userId: string; name: string; points: number };
 type Settlement = { innings: number; over: number; leaderboard: LeaderboardEntry[] };
-export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement };
+export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[] };
 const historySize = 18;
 
 const cacheKey = 'krikbuzz:demo:feed';
@@ -62,6 +65,7 @@ async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
 export function useLiveMatch(): LiveMatchState {
   const [feed, setFeed] = useState<Feed>();
   const [connection, setConnection] = useState<Connection>('loading');
+  const [chat, setChat] = useState<ChatMessage[]>([]);
   const [settlement, setSettlement] = useState<Settlement>();
 
   useEffect(() => {
@@ -73,6 +77,8 @@ export function useLiveMatch(): LiveMatchState {
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout>;
     let attempts = 0;
+    // Commentary can arrive just before a replayed ball, so keep it by sequence.
+    const commentary = new Map<number, string>();
     if (snapshot) setFeed(snapshot);
 
     function apply(balls: Ball[], initialScore?: Score) {
@@ -85,12 +91,36 @@ export function useLiveMatch(): LiveMatchState {
       const score = last?.score ?? initialScore;
       if (!score) return;
       cursor = last?.seq ?? cursor;
-      snapshot = { score, balls: [...(snapshot?.balls ?? []), ...fresh].slice(-historySize) };
-      setFeed(snapshot);
+      save({ score, balls: [...(snapshot?.balls ?? []), ...fresh.map(withCommentary)].slice(-historySize) });
+    }
+
+    function save(next: Feed) {
+      snapshot = next;
+      setFeed(next);
       try {
-        sessionStorage.setItem(cacheKey, JSON.stringify(snapshot));
+        sessionStorage.setItem(cacheKey, JSON.stringify(next));
       } catch {
         // The in-memory cursor still handles reconnects in this tab.
+      }
+    }
+
+    function addCommentary(entries: { seq: number; text: string }[]) {
+      for (const { seq, text } of entries) commentary.set(seq, text);
+      for (const seq of commentary.keys()) if (seq <= cursor - historySize) commentary.delete(seq);
+      if (snapshot) save({ ...snapshot, balls: snapshot.balls.map(withCommentary) });
+    }
+
+    const withCommentary = (ball: Ball): Ball => ({ ...ball, commentary: ball.commentary ?? commentary.get(ball.seq) ?? null });
+
+    // Commentary is not replayed for balls this tab already has.
+    async function loadMissedCommentary() {
+      const first = snapshot?.balls.find((ball) => !ball.commentary);
+      if (!first) return;
+      try {
+        const { balls } = await getJson<{ balls: Ball[] }>(`/api/matches/demo/balls?since=${first.seq - 1}`, signal);
+        if (!signal.aborted) addCommentary(balls.flatMap(({ seq, commentary: text }) => text ? [{ seq, text }] : []));
+      } catch {
+        // The ball outcome is still shown without its commentary.
       }
     }
 
@@ -138,11 +168,14 @@ export function useLiveMatch(): LiveMatchState {
           watchdog = setTimeout(() => retry(), 10000);
         }
         watch();
+        active.onopen = () => { void loadMissedCommentary(); };
         active.onmessage = (event) => {
           if (socket !== active || signal.aborted) return;
           try {
             const message = JSON.parse(event.data);
             if (message.type === 'leaderboard') setSettlement(message);
+            if (message.type === 'commentary') addCommentary([{ seq: message.ballSeq, text: message.commentary }]);
+            if (message.type === 'chat') setChat((current) => [...current, message.message].slice(-50));
             if (message.type !== 'ball') return;
             apply([message]);
             attempts = 0;
@@ -185,5 +218,5 @@ export function useLiveMatch(): LiveMatchState {
     };
   }, []);
 
-  return { feed, connection, settlement };
+  return { feed, connection, settlement, chat };
 }

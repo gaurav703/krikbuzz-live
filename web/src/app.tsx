@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import { Ask } from './features/ask';
+import { Chat } from './features/chat';
 import { LiveMatch } from './features/live-match';
 import { Predictions } from './features/predictions';
 import { useLiveMatch } from './lib/live-feed';
@@ -77,6 +79,10 @@ export function App() {
       </header>
       <LiveMatch live={live} />
       <Predictions live={live} session={session} onSessionExpired={expireSession} />
+      <div className="panel-grid">
+        <Chat live={live} session={session} onSessionExpired={expireSession} />
+        <Ask />
+      </div>
       <section className="panel" aria-labelledby="auth-heading">
         <h2 id="auth-heading">{session ? `Welcome, ${session.user.name}` : mode === 'signup' ? 'Create a fan account' : 'Log in'}</h2>
         {session ? (

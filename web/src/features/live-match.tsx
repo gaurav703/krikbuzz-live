@@ -65,7 +65,7 @@ export function LiveMatch({ live }: { live: LiveMatchState }) {
                   </span>
                   <div className="delivery-detail">
                     <strong>{ballText(ball)}</strong>
-                    <span>{ball.bowler} to {ball.batter}</span>
+                    <span>{ball.commentary ?? `${ball.bowler} to ${ball.batter}`}</span>
                   </div>
                   <div className="delivery-score">
                     <strong>{ball.score.battingShortName} {ball.score.runs}/{ball.score.wickets}</strong>

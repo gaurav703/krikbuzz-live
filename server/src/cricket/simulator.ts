@@ -5,7 +5,7 @@ import { applyDelivery, ballsPerOver, demoMatchId, initialInnings, randomOutcome
 export const deliveryIntervalMs = 2000;
 
 type Delivery = ReturnType<typeof applyDelivery>['delivery'];
-export type Ball = Delivery & { type: 'ball'; seq: number; createdAt: string };
+export type Ball = Delivery & { type: 'ball'; seq: number; createdAt: string; commentary: string | null };
 export type PublishBall = (matchId: string, ball: Ball, settled: boolean) => void;
 type MatchRow = { latest_seq: number; last_delivery_at: Date | null };
 type SimulationResult = { ball: Ball; settled: boolean; delay: number } | { ball: null; delay: number };
@@ -57,10 +57,11 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; 
     `, [demoMatchId, seq, delivery.innings, delivery.over, delivery.batter, delivery.bowler, delivery.batRuns,
       delivery.extras, delivery.legal, delivery.wicket, delivery.extraType, delivery.score, now]);
     await client.query('UPDATE matches SET latest_seq = $2, last_delivery_at = $3 WHERE id = $1', [demoMatchId, seq, now]);
+    await client.query("INSERT INTO jobs (key, kind, payload) VALUES ($1, 'commentary', $2)", [`commentary:${demoMatchId}:${seq}`, { matchId: demoMatchId, seq }]);
     const overEnded = next.completed || (delivery.legal && next.legalBalls % ballsPerOver === 0);
     const settled = overEnded && await settleOver(client, demoMatchId, delivery.innings, delivery.over, next.completed);
     await client.query('COMMIT');
-    return { ball: { ...delivery, type: 'ball', seq, createdAt: now.toISOString() }, settled, delay: deliveryIntervalMs };
+    return { ball: { ...delivery, type: 'ball', seq, createdAt: now.toISOString(), commentary: null }, settled, delay: deliveryIntervalMs };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
