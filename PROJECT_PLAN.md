@@ -1,4 +1,4 @@
-# Krikbuzz Live project plan
+# 🏏 Krikbuzz Live project plan
 
 **India AI Open Round 2 · Full Stack Developer · Solo build**  
 **Submission deadline** — Sunday, 27 December 2026 at 11:59 PM IST  
@@ -8,7 +8,97 @@ Build a mobile-first cricket match centre. A simulator continuously drives the `
 
 Source: India AI Open Round 2 problem statement and submission checklist supplied with the assignment.
 
-## Recommended tech stack
+## 📋 Phase-wise task tracker
+
+Last updated 26 December 2026. **20 of 45 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
+
+A checked task is finished in the repo or has recorded evidence. The [task completion tracker](#-task-completion-tracker) records what is tested and live for each feature. Update the counts here when you check off a task.
+
+| Phase | Status | Done | Next task |
+|---|---|:---:|---|
+| Phase 1: Repository, auth and deployment shell | 🟡 In progress | 7/8 | Deploy to Railway with PostgreSQL and check the public health URL |
+| Phase 2: Simulator and scoreboard | 🟡 In progress | 4/5 | Verify on the public URL |
+| Phase 3: WebSockets and replay | 🟡 In progress | 3/4 | Repeat the 50-client test over public WSS |
+| Phase 4: Predictions and leaderboard | ✅ Done | 6/6 | Check on the public URL in Phase 6 |
+| Phase 5: Chat and grounded AI | ⬜ Not started | 0/6 | Gemini adapter with timeouts and environment variables |
+| Phase 6: Product quality and live verification | ⬜ Not started | 0/4 | Loading, empty, error and retry states in every panel |
+| Phase 7: Redis and innings summaries | ⬜ Not started | 0/4 | Redis fan-out for ball, commentary, chat and leaderboard events |
+| Phase 8: Web app bonuses | ⬜ Not started | 0/3 | Wicket push notifications |
+| Phase 9: Release and submission | ⬜ Not started | 0/5 | Re-run live checks on the final two-replica release |
+
+### 🟡 Phase 1 tasks: Repository, auth and deployment shell
+
+- [x] Project scaffold, Dockerfile and `railway.toml`
+- [x] Database migrations and `GET /api/health`
+- [x] Sign-up, login, logout and expiring sessions
+- [x] Server-side admin check and admin provisioning
+- [x] Seed a demo fan login from environment variables
+- [x] Run the auth contract tests with admin credentials and record the output
+- [x] Confirm the GitHub repository is public
+- [ ] Deploy to Railway with PostgreSQL and check the public health URL
+
+### 🟡 Phase 2 tasks: Simulator and scoreboard
+
+- [x] Cricket rules, extras, innings rollover and unit tests
+- [x] Two-second simulator with transactional writes and restart recovery
+- [x] Match list, ball history and admin simulation endpoints
+- [x] Mobile scoreboard and ball feed
+- [ ] Verify on the public URL
+
+### 🟡 Phase 3 tasks: WebSockets and replay
+
+- [x] Match rooms, ordered replay, heartbeat and send limits
+- [x] Browser reconnect with backoff, de-duplication and gap recovery
+- [x] 50-client load test run locally
+- [ ] Repeat the 50-client test over public WSS
+
+### ✅ Phase 4 tasks: Predictions and leaderboard
+
+- [x] Prediction endpoint with validation, over lock and duplicate rejection
+- [x] Over settlement with 10/3/0 scoring, safe to retry
+- [x] Incomplete overs score the runs made; overs never bowled are voided
+- [x] Leaderboard endpoint and live updates
+- [x] Prediction form and leaderboard UI
+- [x] Tests for scoring, duplicates and the lock race
+
+### ⬜ Phase 5 tasks: Chat and grounded AI
+
+- [ ] Gemini adapter with timeouts and environment variables
+- [ ] Chat endpoint, five-per-10-seconds limit and moderation
+- [ ] Chat broadcast, recent messages and chat UI
+- [ ] Background commentary with retries and a factual fallback
+- [ ] Grounded Q&A endpoint, refusals and question UI
+- [ ] Tests for `422`, `429`, AI outage, missing data and prompt injection
+
+### ⬜ Phase 6 tasks: Product quality and live verification
+
+- [ ] Loading, empty, error and retry states in every panel
+- [ ] Mobile layout, keyboard and screen reader checks
+- [ ] Mandatory features checked in incognito on the public URL
+- [ ] Production restart keeps data and resumes the simulator
+
+### ⬜ Phase 7 tasks: Redis and innings summaries
+
+- [ ] Redis fan-out for ball, commentary, chat and leaderboard events
+- [ ] Simulator leader election with a PostgreSQL advisory lock
+- [ ] Two Railway replicas tested for reconnect and failover
+- [ ] Three-highlight innings summary, checked against stored stats
+
+### ⬜ Phase 8 tasks: Web app bonuses
+
+- [ ] Wicket push notifications
+- [ ] Offline scorecard PWA
+- [ ] Voice input for Ask the match
+
+### ⬜ Phase 9 tasks: Release and submission
+
+- [ ] Re-run live checks on the final two-replica release
+- [ ] Usage alert, backup and billing checked through 31 January 2027
+- [ ] README, architecture document, user guide and AI usage log up to date
+- [ ] Three-line submission written and walkthrough rehearsed
+- [ ] Submitted before 27 December 2026 at 11:59 PM IST and confirmed in the portal
+
+## 🧰 Recommended tech stack
 
 | Layer | Choice | What it handles |
 |---|---|---|
@@ -25,7 +115,7 @@ Source: India AI Open Round 2 problem statement and submission checklist supplie
 
 **Build choice.** Start with one app process and one database. This keeps one simulator in charge and makes ordered delivery simpler. Deploy a health endpoint early so hosting and credentials are tested while there’s time to fix them. Add Redis and a second app replica in Phase 7, then repeat the live replay and simulator checks before submission.
 
-## Repository folder structure
+## 📁 Repository folder structure
 
 Use one public GitHub repository for the frontend, backend, database migrations, tests, and documentation. This is the layout to create as each phase is built.
 
@@ -62,6 +152,7 @@ krikbuzz-live/
 ├── Dockerfile                     Railway production image
 ├── .env.example                   Environment variable names and local examples
 ├── .gitignore                     Excludes local secrets and generated files
+├── CLAUDE.md                      Commands and coding rules for Claude Code
 ├── README.md                      Setup, test logins, feature status, and AI usage
 ├── ARCHITECTURE.md                Data model, event flow, and trade-offs
 ├── PROJECT_PLAN.md                Build phases and completion tracker
@@ -70,55 +161,55 @@ krikbuzz-live/
 
 The Docker build packages the React frontend with Express. Railway serves the web app, API, and `/ws` from one public origin. PostgreSQL and Redis run as private Railway services. The repo contains the migrations and connection code for those services.
 
-## Feature-by-feature build phases
+## 🚀 Feature-by-feature build phases
 
-### Phase 1 — Repository, database, auth and deployment shell
+### 🔐 Phase 1 — Repository, database, auth and deployment shell
 
 - Create the public GitHub repository after the eligibility cutoff of 21 December 2026 at 12:00 AM IST. Add `README.md`, `ARCHITECTURE.md`, `.env.example`, and `.gitignore`. Commit in small, understandable steps. Keep real credentials in environment variables.
 - Create migrations for users, sessions, matches, innings, deliveries, predictions, chat messages, and background jobs. Deploy the shell using the Railway steps below and confirm `GET /api/health` works over the public HTTPS URL.
 - **M1 Auth and roles.** Hash passwords at sign-up and return an expiring Bearer token plus safe user fields. Store only the session token digest. Assign `fan` at sign-up and provision `admin` separately. Check the role from stored data on the server for every simulation request. Seed a demo fan login through environment variables and document how to create an admin.
 - **Done when** a freshly registered fan can log in, a missing or invalid token gets `401`, a signed-in fan gets `403` from the simulation endpoint, and an admin can use it once Phase 2 is connected.
 
-### Phase 2 — Cricket engine, simulator and scoreboard
+### 🏏 Phase 2 — Cricket engine, simulator and scoreboard
 
 - **M2 Live feed.** Seed the match as `demo`. A single simulator produces a delivery roughly every 2 seconds, loops through innings, and continues across rounds of the demo. Keep the match ID stable and the delivery sequence increasing across innings, loops and restarts. Store each delivery and its score update in one transaction before broadcasting.
 - Record batter, bowler, bat runs, extras, legal-ball flag, wicket outcome, innings and over. Add all runs to the team total. Advance the legal-ball counter only on legal deliveries. Show overs as completed overs plus balls, such as `4.2` for 26 legal deliveries. Calculate run rate as `runs × 6 ÷ legal deliveries` and handle zero legal balls. Use a deliberately small set of valid simulated wicket and extra outcomes.
 - Implement `GET /api/matches`, incremental ball history and admin-only simulation. Send a scoreboard snapshot with each ball so the client can update directly. On restart, load the existing demo state before scheduling the next delivery.
 - **Done when** deterministic tests cover a normal ball, wide, no-ball, wicket, over completion and innings rollover. Restart the app and confirm history persists, sequence numbers continue, and the live match resumes.
 
-### Phase 3 — WebSockets and reconnect replay
+### 📡 Phase 3 — WebSockets and reconnect replay
 
 - **M3 Realtime.** Open `/ws?matchId=demo&since=<lastSeq>`. Register the client for the match in replay mode and track the highest committed sequence while loading stored balls after `lastSeq`, ordered by `seq`. Send replay first, advance to that sequence, skip overlaps, then switch to live delivery. Use bounded send queues and a heartbeat for inactive or slow clients. Repeat the match-scoped replay query as needed if internally paginated.
 - Store the last applied sequence in the browser. Reconnect with backoff and pass that sequence. De-duplicate repeated balls and use the REST history endpoint to recover gaps. Show connection and reconnect status in the UI.
 - **Done when** 50 WebSocket clients on the public link receive every new ball within 1 second. Disconnect several clients for multiple balls, reconnect with their last applied sequence and verify they receive all missed balls exactly once in order before later live balls. Record client count, message loss and max delivery latency.
 
-### Phase 4 — Predictions and live leaderboard
+### 🎯 Phase 4 — Predictions and live leaderboard
 
 - **M4 Predictions.** Show the next unstarted over and offer `0-5`, `6-10` and `11+`. Validate the innings and over on the server. Lock on the over’s first delivery, including an extra. Coordinate lock and submit in a database transaction and enforce a unique key per fan, match, innings and over.
-- Settle completed overs once using their total runs including extras. Award 10 points for the correct bucket, 3 for an adjacent bucket, and 0 otherwise. Make settlement safe to retry and emit the updated leaderboard after commit. Document and test what happens to predictions if an innings ends in an incomplete over, since the brief doesn’t specify that case.
+- Settle completed overs once using their total runs including extras. Award 10 points for the correct bucket, 3 for an adjacent bucket, and 0 otherwise. Make settlement safe to retry and emit the updated leaderboard after commit. If an innings ends in an incomplete over, score the runs made in that over. Void predictions for overs that never started. The brief doesn’t specify this case.
 - **Done when** valid early entries work, duplicate and late entries are rejected, exact and adjacent guesses score correctly, and connected fans see updated rankings after settlement.
 
-### Phase 5 — Chat and grounded AI
+### 💬 Phase 5 — Chat and grounded AI
 
 - **M5 Chat.** Require a fan session to post. Validate message length and enforce five attempts per rolling 10 seconds per user, including concurrent requests. Run abuse moderation before saving or broadcasting. Return `422` for blocked abuse and `429` for rate limits. If moderation is unavailable, surface a retryable error so unreviewed messages aren’t published. Broadcast accepted chat to the match room and show recent approved messages when users join.
 - **M6a Commentary.** Queue one job per committed ball and broadcast the ball immediately. Give the model only that delivery’s data. Validate the generated line against the supplied facts, or let the model select from server-generated lines with valid facts. Store the line keyed by ball sequence and send a separate commentary update. Retry transient errors and show a factual fallback if the model times out.
 - **M6b Ask the match.** Map questions to supported queries such as top scorer, current score, leading wicket-taker or last over. Compute the answer in SQL or application code from the selected match or innings. Use constrained intent selection and format verified facts on the server. Return a clear refusal when the stored data can’t support an answer, including unrelated questions or requests for future outcomes.
 - **Done when** accepted chat reaches another connected browser, abusive chat returns `422`, and the sixth attempt within 10 seconds gets `429`. Confirm normal commentary appears for every delivery with the live provider configured, a simulated outage leaves balls flowing, and Q&A handles a known stat, missing data and a prompt injection attempt.
 
-### Phase 6 — Product quality and live verification
+### 📱 Phase 6 — Product quality and live verification
 
 - **M7 Product quality.** Put the live score and connection status first on mobile. Provide loading, empty, error and retry states for each panel. Label inputs, use visible focus and usable tap targets, support keyboard-only flows, and announce major updates without reading every ball aloud.
 - Test the exact contracts, cricket rules, reconnect ordering, auth boundaries and prediction concurrency. Verify the demo and required features in an incognito browser over HTTPS and WSS. Restart the production process and verify the database survives and simulation resumes.
 - Finish the documentation, capture verification evidence and prepare the three-line submission and walkthrough. Use 27 December at 9:00 PM IST as a personal submission target to leave a buffer before the official deadline.
 
-### Phase 7 — Redis scale-out and AI innings summaries
+### 📈 Phase 7 — Redis scale-out and AI innings summaries
 
 | Item | Build approach | Acceptance check |
 |---|---|---|
 | **G1 Redis scale-out** | Add a private Redis service and run two Railway app replicas. Publish committed ball, commentary, chat and leaderboard events so each replica can broadcast to its local sockets. Keep PostgreSQL as the durable source for ball replay. Use a PostgreSQL advisory lock on a dedicated session so only one simulator advances `demo`. | Verify clients on separate replicas see the same sequences and chat, catch up after reconnecting to the other replica, and keep receiving balls after the elected simulator stops. |
 | **G2 AI innings summary** | Queue one job at innings close. Compute facts first and let the AI select or phrase exactly three grounded highlights. | Recap appears once and all facts match the completed innings. |
 
-### Phase 8 — All three web app bonuses
+### 🎁 Phase 8 — All three web app bonuses
 
 | Item | Build approach | Acceptance check |
 |---|---|---|
@@ -126,12 +217,12 @@ The Docker build packages the React frontend with Express. Railway serves the we
 | **Offline scorecard PWA** | Add a manifest and service worker. Cache the app shell and most recent score snapshot. Show the snapshot time and offline status. | Open the cached scorecard with the network disabled, then verify it catches up on reconnect. |
 | **Voice Ask the match** | Feed browser speech recognition into the existing question input. Keep typing available, handle unsupported browsers and denied microphone permission, and let fans review the transcript before sending. | A supported browser submits a spoken question and gets the same grounded answer as typed input. |
 
-### Phase 9 — Final Railway release and submission
+### 🏁 Phase 9 — Final Railway release and submission
 
 - Re-run the mandatory live checks on the final two-replica release. Verify both good-to-have features and all three bonuses from the public URL. Record the test browser, expected result, and evidence in the tracker.
 - Confirm billing and storage headroom through 31 January. Verify the public domain stays the same after redeploy, then complete the submission checklist and walkthrough rehearsal.
 
-## Railway deployment steps
+## 🚆 Railway deployment steps
 
 1. **Connect GitHub.** Create a Railway project from the public repository and choose the production branch. Use a root `Dockerfile` to build React and TypeScript into one production image. Start Express on `0.0.0.0` using Railway’s `PORT` variable. Start with one app replica.
 2. **Add PostgreSQL.** Add Railway’s PostgreSQL service in the same project environment with its persistent volume. Reference the database service’s private `DATABASE_URL` in the app service variables, for example `${{Postgres.DATABASE_URL}}` if the database service is named `Postgres`. Keep the database private. Configure a repeatable migration and `demo` seed command as the app’s pre-deploy command. Keep migrations compatible with the currently running release during rollout.
@@ -143,7 +234,7 @@ The Docker build packages the React frontend with Express. Railway serves the we
 
 [Railway Dockerfiles](https://docs.railway.com/builds/dockerfiles) · [PostgreSQL](https://docs.railway.com/databases/postgresql) · [Pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command) · [Public networking](https://docs.railway.com/networking/public-networking) · [Healthchecks](https://docs.railway.com/deployments/healthchecks) · [Restart policy](https://docs.railway.com/deployments/restart-policy) · [Hobby billing](https://docs.railway.com/pricing/understanding-your-bill) · [Usage alerts](https://docs.railway.com/pricing/cost-control)
 
-## Required API contract
+## 🔌 Required API contract
 
 Use JSON and preserve the paths, methods, fields and bucket spellings below. Authenticated HTTP requests use `Authorization: Bearer <token>`.
 
@@ -161,7 +252,7 @@ Use JSON and preserve the paths, methods, fields and bucket spellings below. Aut
 | `POST /api/matches/:id/ask` | Accepts `{question}` and returns `{"answer":"..."}`. |
 | `POST /api/matches/:id/simulate` | Requires an authenticated admin. |
 
-## Data model and event flow
+## 📊 Data model and event flow
 
 | Record | Fields or constraints that matter |
 |---|---|
@@ -188,40 +279,42 @@ flowchart LR
 
 The simulator commits each delivery before the hub publishes it. PostgreSQL provides replay and stats. The AI worker publishes commentary later, linked to the same delivery sequence. Chat moderation runs before chat is committed and broadcast.
 
-## Task completion tracker
+## ✅ Task completion tracker
 
-Check a box after recording evidence. Use the **Live** column only after checking the public URL. Track all features through all three columns, including both good-to-have features and all three bonuses.
+**Status icons:** ✅ done · 🟡 in progress · ⬜ not started or not yet verified
+
+Mark a column ✅ after recording evidence. Use the **Live** column only after checking the public URL. Track all features through all three columns, including both good-to-have features and all three bonuses.
 
 | ID and task | Built | Tested | Live | Evidence to record |
 |---|:---:|:---:|:---:|---|
-| Railway setup and health | ☐ | ☐ | ☐ | GitHub deploy, private PostgreSQL, migration and public health URL |
-| Railway availability through 31 January | ☐ | ☐ | ☐ | Sleep off, restart verified, usage alert and recent backup |
-| M1 Sign-up, login and admin enforcement | ☐ | ☐ | ☐ | Auth contract output, `401`, `403`, admin success |
-| M2 Simulator and accurate score | ☑ | ☑ | ☐ | Local PostgreSQL: two-second cadence, extras, rollover, restart and mobile score updates |
-| M3 Live fan-out and ordered replay | ☑ | ☑ | ☐ | Local test on 26 Dec: 50 clients, 385 live messages, 6 ms maximum latency. Five reconnects replayed 15 messages with zero gaps or duplicates. Public WSS check pending. |
-| M4 Prediction locking and leaderboard | ☐ | ☐ | ☐ | Duplicate, lock race, 10/3/0 cases, live update |
-| M5 Chat, rate limit and moderation | ☐ | ☐ | ☐ | Two-browser chat, `422`, `429` |
-| M6a Async commentary | ☐ | ☐ | ☐ | Real AI commentary, outage and ball cadence checks |
-| M6b Grounded Q&A | ☐ | ☐ | ☐ | Top scorer, missing data and injection tests |
-| M7 Mobile and accessible interface | ☐ | ☐ | ☐ | Mobile screenshot, keyboard and states verified |
-| G1 Two Railway replicas with Redis | ☐ | ☐ | ☐ | Dual-replica broadcast, reconnect and simulator failover trace |
-| G2 Three-highlight innings summary | ☐ | ☐ | ☐ | Recap compared with stored innings stats |
-| Bonus wicket push | ☐ | ☐ | ☐ | Browser subscription and wicket notification |
-| Bonus offline scorecard | ☐ | ☐ | ☐ | Offline snapshot and reconnect check |
-| Bonus voice Q&A | ☐ | ☐ | ☐ | Spoken question and grounded result |
+| Railway setup and health | ⬜ | ⬜ | ⬜ | GitHub deploy, private PostgreSQL, migration and public health URL |
+| Railway availability through 31 January | ⬜ | ⬜ | ⬜ | Sleep off, restart verified, usage alert and recent backup |
+| M1 Sign-up, login and admin enforcement | ✅ | ✅ | ⬜ | Local contract tests on 26 Dec: sign-up, login, logout, `401`, `403` and admin success all pass |
+| M2 Simulator and accurate score | ✅ | ✅ | ⬜ | Local PostgreSQL: two-second cadence, extras, rollover, restart and mobile score updates |
+| M3 Live fan-out and ordered replay | ✅ | ✅ | ⬜ | Local test on 26 Dec: 50 clients, 385 live messages, 6 ms maximum latency. Five reconnects replayed 15 messages with zero gaps or duplicates. Public WSS check pending. |
+| M4 Prediction locking and leaderboard | ✅ | ✅ | ⬜ | Local tests on 26 Dec: simultaneous duplicates, lock race, wide locks the over, 10/3/0, voided overs and live leaderboard update. Browser check at 390 px passed. |
+| M5 Chat, rate limit and moderation | ⬜ | ⬜ | ⬜ | Two-browser chat, `422`, `429` |
+| M6a Async commentary | ⬜ | ⬜ | ⬜ | Real AI commentary, outage and ball cadence checks |
+| M6b Grounded Q&A | ⬜ | ⬜ | ⬜ | Top scorer, missing data and injection tests |
+| M7 Mobile and accessible interface | ⬜ | ⬜ | ⬜ | Mobile screenshot, keyboard and states verified |
+| G1 Two Railway replicas with Redis | ⬜ | ⬜ | ⬜ | Dual-replica broadcast, reconnect and simulator failover trace |
+| G2 Three-highlight innings summary | ⬜ | ⬜ | ⬜ | Recap compared with stored innings stats |
+| Bonus wicket push | ⬜ | ⬜ | ⬜ | Browser subscription and wicket notification |
+| Bonus offline scorecard | ⬜ | ⬜ | ⬜ | Offline snapshot and reconnect check |
+| Bonus voice Q&A | ⬜ | ⬜ | ⬜ | Spoken question and grounded result |
 
-### Suggested work order in IST
+### 📅 Suggested work order in IST
 
 - **26 December** — Set up the repo and deployment shell. Build auth, simulator, scoreboard, then ordered replay. Get a working demo URL early.
 - **27 December, morning** — Add predictions, leaderboard, chat, moderation, commentary and grounded Q&A.
 - **27 December, afternoon** — Verify the mandatory flows, then deploy Redis and test both replicas, the AI recap, wicket push, offline scorecard, and voice Q&A. Finish the docs and rehearse the walkthrough.
 - **27 December, evening** — Recheck both submission links in incognito, then submit before 11:59 PM IST.
 
-## Evaluation and submission checklist
+## 🏆 Evaluation and submission checklist
 
 The project rubric assigns 10 points for auth and roles, 12 for live feed and data model, 20 for realtime, 15 for predictions and leaderboard, 10 for chat, 18 for AI, and 15 for engineering. The brief lists up to 30 bonus points. Mandatory requirements score only if they work on the live link.
 
-- [ ] Public GitHub repository created after 21 December 2026 at 12:00 AM IST.
+- [x] Public GitHub repository created after 21 December 2026 at 12:00 AM IST.
 - [ ] No secrets in repository files or Git history. Production credentials configured on the host.
 - [ ] `README.md` has setup, `.env.example` instructions, test login details, feature status, and an honest AI usage log. Include the test commands.
 - [ ] `ARCHITECTURE.md` has the system diagram, data model and trade-offs. Document exact API routes and any specified tool names.
@@ -233,7 +326,7 @@ The project rubric assigns 10 points for auth and roles, 12 for live feed and da
 - [ ] Review the solo-build attestation and rehearse the 20-minute walkthrough. Submit only once the links are final, because they lock on submission.
 - [ ] Confirm the portal shows the project as submitted before the deadline.
 
-### Walkthrough rehearsal
+### 🎤 Walkthrough rehearsal
 
 1. **How does a reconnecting fan catch up?** Show where the browser stores `lastSeq`, how the server tracks new deliveries during replay, and what prevents gaps or duplicate application.
 2. **How do you stop the AI from inventing stats?** Show the stored query behind a top-scorer answer, the validated inputs for commentary, and a question the API declines because the data can’t answer it.

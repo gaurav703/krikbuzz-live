@@ -24,7 +24,7 @@ Set `DATABASE_URL` in `.env` if you use another database. Open `http://localhost
 
 ## Test logins and contract checks
 
-Create a fan account through **Sign up** with any test email and a password of at least 12 characters. To provision a test admin, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` and run `npm run db:migrate` again. Use a dedicated address that has never signed up as a fan. Existing accounts keep their roles and password hashes when migrations run again. Production credentials belong in Railway Variables.
+Create a fan account through **Sign up** with any test email and a password of at least 12 characters. To provision a test admin, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` and run `npm run db:migrate` again. Use a dedicated address that has never signed up as a fan. Set `DEMO_FAN_EMAIL` and `DEMO_FAN_PASSWORD` in the same way to seed a demo fan login. Existing accounts keep their roles and password hashes when migrations run again. Production credentials belong in Railway Variables.
 
 With the built app and a test database running, use `node --env-file-if-exists=.env --test tests/contract/*.test.mjs` to check health, account creation, login, logout and role enforcement. Run `npm test` with the app running to include the cricket-rule and ball-history tests. Run `npm run test:unit` to check cricket rules without a running server. The admin test skips unless both admin variables are present. Set `TEST_BASE_URL` for a different app URL. Contract checks create test accounts, so point them at a disposable database.
 
@@ -33,6 +33,12 @@ With the built app and a test database running, use `node --env-file-if-exists=.
 Open the home page and look for **Demo match**. While the API is running, the simulator bowls about every two seconds, even when nobody is watching. The teams play five overs each. An innings can finish early if the batting side loses ten wickets or reaches its target. After the second innings, the demo starts another match and continues the same delivery sequence.
 
 The score shows runs, wickets, overs, and run rate. The browser loads the recent scorecard once and opens `/ws?matchId=demo&since=<seq>`. After a disconnect, it shows the previous score and reconnects with the last applied sequence. The server sends missed balls in order before resuming live updates. Use `GET /api/matches/demo/balls?since=0` to read the stored deliveries, or pass the sequence you last received for incremental results. As an admin, call `POST /api/matches/demo/simulate` with a Bearer token to bowl one extra delivery on demand.
+
+## Predict an over
+
+Signed-in fans pick `0-5`, `6-10` or `11+` runs for the next over. The first delivery locks the over, even if it is a wide or no-ball. Totals include extras. The right range earns 10 points, an adjacent range 3, and any other pick 0. If an innings ends partway through an over, the runs made in that over count. Predictions for overs that were never bowled are voided.
+
+`tests/contract/predictions-db.test.mjs` checks scoring and the lock race in a temporary PostgreSQL schema. It skips unless `DATABASE_URL` is set, so load `.env` as shown above.
 
 ## Check WebSocket delivery
 
@@ -52,13 +58,16 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Fan sign-up, login, logout and admin role guard | Phase 1 starter |
 | Automatic live simulation, scoreboard and ordered HTTP ball history | Implemented in Phase 2 |
 | WebSocket fan-out, reconnect replay and 50-client check | Implemented in Phase 3 and tested locally |
-| Predictions, chat and AI | Planned for later phases |
+| Predictions, over settlement and live leaderboard | Implemented in Phase 4 and tested locally |
+| Chat and AI | Planned for later phases |
 | Redis fan-out, innings summaries, wicket alerts, offline scorecard and voice input | Planned for later phases |
-| Public GitHub repo and Railway URL | Pending |
+| Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
+| Railway URL | Pending |
 
 ## AI usage log
 
 - Codex helped create the project plan, user guide, Phase 1 scaffold, auth and migration code, and contract checks.
 - Codex helped implement the Phase 2 simulator, live scorecard, ball history, and verification.
 - Codex helped build and test the Phase 3 WebSocket hub, browser reconnect logic, and load script.
+- Claude Code helped build and test the Phase 4 predictions, settlement and leaderboard, and wrote `CLAUDE.md` and the task tracker.
 - The application’s Gemini integration is planned for a later phase.
