@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ask } from './features/ask';
 import { Chat } from './features/chat';
 import { LiveMatch } from './features/live-match';
@@ -20,6 +20,14 @@ export function App() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
+  // Signing in or out replaces the form, so keep keyboard focus in this section.
+  const accountHeading = useRef<HTMLHeadingElement>(null);
+  const focusAccount = useRef(false);
+  useEffect(() => {
+    if (focusAccount.current) accountHeading.current?.focus();
+    focusAccount.current = false;
+  }, [session]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -38,6 +46,7 @@ export function App() {
       }
       const signedIn = { token: result.token, user: result.user };
       sessionStorage.setItem(storageKey, JSON.stringify(signedIn));
+      focusAccount.current = true;
       setSession(signedIn);
     } catch {
       setError('Could not reach the server. Try again in a moment.');
@@ -64,6 +73,7 @@ export function App() {
       });
       if (!response.ok) throw new Error('Sign out failed');
       sessionStorage.removeItem(storageKey);
+      focusAccount.current = true;
       setSession(null);
     } catch {
       setError('Could not sign out. Try again in a moment.');
@@ -76,6 +86,7 @@ export function App() {
     <main>
       <header>
         <a className="brand" href="/">Krikbuzz <span>Live</span></a>
+        <a href="#account">{session ? 'Account' : 'Log in'}</a>
       </header>
       <LiveMatch live={live} />
       <Predictions live={live} session={session} onSessionExpired={expireSession} />
@@ -83,8 +94,8 @@ export function App() {
         <Chat live={live} session={session} onSessionExpired={expireSession} />
         <Ask />
       </div>
-      <section className="panel" aria-labelledby="auth-heading">
-        <h2 id="auth-heading">{session ? `Welcome, ${session.user.name}` : mode === 'signup' ? 'Create a fan account' : 'Log in'}</h2>
+      <section className="panel" id="account" aria-labelledby="auth-heading">
+        <h2 id="auth-heading" ref={accountHeading} tabIndex={-1}>{session ? `Welcome, ${session.user.name}` : mode === 'signup' ? 'Create a fan account' : 'Log in'}</h2>
         {session ? (
           <>
             {error && <p className="error" role="alert">{error}</p>}

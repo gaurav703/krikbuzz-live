@@ -24,8 +24,16 @@ function chaseStatus(score: Score) {
   return `Need ${needed} ${needed === 1 ? 'run' : 'runs'} from ${remaining} ${remaining === 1 ? 'ball' : 'balls'}`;
 }
 
+// Screen readers hear wickets and results. Reading out every ball would drown the page.
+function announcement(ball: Ball | undefined) {
+  if (!ball) return '';
+  const { score } = ball;
+  if (score.completed) return `Innings over. ${score.battingTeam} ${score.runs} for ${score.wickets}. ${chaseStatus(score)}`;
+  return ball.wicket ? `Wicket. ${ball.batter} is out. ${score.battingTeam} ${score.runs} for ${score.wickets}.` : '';
+}
+
 export function LiveMatch({ live }: { live: LiveMatchState }) {
-  const { feed, connection } = live;
+  const { feed, connection, retryNow } = live;
   const score = feed?.score;
 
   return (
@@ -36,7 +44,14 @@ export function LiveMatch({ live }: { live: LiveMatchState }) {
           {connection === 'live' ? 'Live' : connection === 'loading' ? 'Connecting' : 'Reconnecting'}
         </span>
       </div>
-      {!score && <p className="score-message">{connection === 'retrying' ? 'Couldn’t load the score. Retrying automatically.' : 'Loading the live score…'}</p>}
+      <p className="visually-hidden" role="status">{announcement(feed?.balls.at(-1))}</p>
+      {!score && connection !== 'retrying' && <p className="score-message">Loading the live score…</p>}
+      {connection === 'retrying' && (
+        <p className="score-message">
+          {score ? 'Showing the last received score while we reconnect. ' : 'Couldn’t load the score. Retrying automatically. '}
+          <button type="button" className="switch" onClick={retryNow}>Retry now</button>
+        </p>
+      )}
       {score && (
         <>
           <div className="scorecard">
@@ -53,11 +68,10 @@ export function LiveMatch({ live }: { live: LiveMatchState }) {
             </dl>
             <p className="chase-status">{chaseStatus(score)}</p>
           </div>
-          {connection === 'retrying' && <p className="score-message" role="status">Showing the last received score while we reconnect.</p>}
           <div className="deliveries">
             <h2>Ball by ball</h2>
             {!feed.balls.length && <p className="score-message">Waiting for the first delivery.</p>}
-            <ol className="delivery-list" reversed>
+            <ol className="delivery-list" reversed tabIndex={0} aria-label="Recent deliveries, newest first">
               {[...feed.balls].reverse().map((ball) => (
                 <li key={ball.seq} data-seq={ball.seq}>
                   <span className="delivery-marker" data-wicket={ball.wicket} aria-hidden="true">

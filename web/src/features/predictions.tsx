@@ -30,6 +30,8 @@ export function Predictions({ live, session, onSessionExpired }: Props) {
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const picked = useRef<HTMLParagraphElement>(null);
+  const focusPick = useRef(false);
   const expired = useRef(onSessionExpired);
   expired.current = onSessionExpired;
 
@@ -75,8 +77,15 @@ export function Predictions({ live, session, onSessionExpired }: Props) {
   const target = feed && nextOver(feed.score, feed.balls.at(-1));
   const chosen = target && predictions?.find(({ innings, over }) => innings === target.innings && over === target.over);
 
+  // The buttons disappear after a pick, so move keyboard focus to the result.
+  useEffect(() => {
+    if (!chosen || !focusPick.current) return;
+    focusPick.current = false;
+    picked.current?.focus();
+  }, [chosen]);
+
   async function submit(bucket: string) {
-    if (!token || !target) return;
+    if (!token || !target || pending) return;
     setPending(true);
     setError('');
     try {
@@ -94,6 +103,7 @@ export function Predictions({ live, session, onSessionExpired }: Props) {
       if (!response.ok) setError(result.error ?? 'Please try again.');
       // Reload in both cases so a duplicate shows the pick that was stored.
       setReload((count) => count + 1);
+      focusPick.current = response.ok;
       if (response.ok) setPredictions((current) => [result.prediction, ...(current ?? [])]);
     } catch {
       setError('Could not confirm your prediction. Try again in a moment.');
@@ -109,15 +119,15 @@ export function Predictions({ live, session, onSessionExpired }: Props) {
         <h2 id="predictions-heading">Predict the next over</h2>
         {!target && <p className="score-message">Waiting for the live match…</p>}
         {target && <p className="prediction-over">Over {target.over} · {target.team} batting</p>}
-        {target && !session && <p className="score-message">Log in or sign up below to make a prediction.</p>}
+        {target && !session && <p className="score-message"><a href="#account">Log in or sign up</a> to make a prediction.</p>}
         {target && session && (chosen
-          ? <p role="status">You picked <strong>{labelFor(chosen.bucket)} runs</strong>.</p>
+          ? <p role="status" ref={picked} tabIndex={-1}>You picked <strong>{labelFor(chosen.bucket)} runs</strong>.</p>
           : (
             <>
               <p className="score-message" id="bucket-help">How many runs, including extras? Your first pick is final and locks on the first ball.</p>
               <div className="buckets" role="group" aria-label={`Runs in over ${target.over}`} aria-describedby="bucket-help">
                 {buckets.map(({ value, label }) => (
-                  <button key={value} type="button" disabled={pending || !connected || (!predictions && !predictionsFailed)} onClick={() => submit(value)}>{label}</button>
+                  <button key={value} type="button" aria-disabled={pending} disabled={!connected || (!predictions && !predictionsFailed)} onClick={() => submit(value)}>{label}</button>
                 ))}
               </div>
             </>
@@ -126,6 +136,8 @@ export function Predictions({ live, session, onSessionExpired }: Props) {
         {session && predictionsFailed && (
           <p className="error" role="alert">Couldn’t load your predictions. <button type="button" className="switch" onClick={() => setReload((count) => count + 1)}>Retry</button></p>
         )}
+        {session && !predictions && !predictionsFailed && <p className="score-message">Loading your picks…</p>}
+        {session && predictions?.length === 0 && <p className="score-message">You haven’t made a pick yet.</p>}
         {session && !!predictions?.length && (
           <>
             <h3>Your recent picks</h3>

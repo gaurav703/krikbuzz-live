@@ -18,6 +18,7 @@ npm run dev:api      # API with watch; needs a migrated database
 npm run dev:web      # Vite, proxies /api and /ws to port 3000
 npm run test:unit    # no server needed
 npm test             # unit and contract tests; needs the built app running
+npm run test:e2e     # installed Chrome; needs the app running
 npm run test:load    # 50-client WebSocket check; needs the app running
 ```
 
@@ -28,7 +29,7 @@ npm run test:load    # 50-client WebSocket check; needs the app running
 ## Code conventions
 
 - ES modules throughout. Server code runs directly in Node through type stripping, so use `.ts` extensions in relative imports and avoid syntax that needs compiling, such as enums and parameter properties.
-- Tests use the built-in `node:test` runner in `.test.mjs` files. The plan mentions Vitest, Supertest and Playwright, but they are not installed.
+- Tests use the built-in `node:test` runner in `.test.mjs` files. Browser tests use `playwright-core` with axe. The plan mentions Vitest and Supertest, but they are not installed.
 - Use parameterized SQL through `pg`. There is no ORM.
 - Add schema changes as a new numbered file in `db/migrations/`. Never edit a migration that has been applied.
 

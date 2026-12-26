@@ -56,6 +56,21 @@ Run `npm run test:load` against the running app on port 3000. Set `TEST_BASE_URL
 
 The unit suite also pauses a history read, injects concurrent updates, and verifies replay across multiple pages.
 
+## Browser checks
+
+Run `npm run test:e2e` against the running app. It uses your installed Chrome, or the Chromium browser at `BROWSER_PATH`. It audits accessibility with axe, signs up and predicts using only the keyboard, checks error recovery, and confirms the feed catches up after going offline. Screenshots go to `test-results/`.
+
+`tests/contract/restart.test.mjs` starts and stops the built server to confirm that data survives and the match resumes. It needs `DATABASE_URL`.
+
+To check the deployed app, set its address first. These checks create test accounts there, and the prediction checks add them to the public leaderboard.
+
+```sh
+export TEST_BASE_URL=https://your-app.up.railway.app
+npm run test:e2e
+npm run test:load
+node --test tests/contract/{phase1,live-match,websocket,predictions}.test.mjs
+```
+
 ## Railway
 
 Connect the public GitHub repository to a Railway app service and add private PostgreSQL. Reference the PostgreSQL service’s private `DATABASE_URL` in the app service. `Dockerfile` builds both packages into one image. `railway.toml` runs migrations before release and checks `/api/health`. On Hobby, keep app sleeping disabled and generate a public domain. See [the project plan](PROJECT_PLAN.md) for the full deployment sequence.
@@ -70,6 +85,7 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | WebSocket fan-out, reconnect replay and 50-client check | Implemented in Phase 3 and tested locally |
 | Predictions, over settlement and live leaderboard | Implemented in Phase 4 and tested locally |
 | Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Real Gemini check pending. |
+| Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and tested locally |
 | Redis fan-out, innings summaries, wicket alerts, offline scorecard and voice input | Planned for later phases |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
 | Railway URL | Pending |
@@ -81,4 +97,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Codex helped build and test the Phase 3 WebSocket hub, browser reconnect logic, and load script.
 - Claude Code helped build and test the Phase 4 predictions, settlement and leaderboard, and wrote `CLAUDE.md` and the task tracker.
 - Claude Code helped build and test the Phase 5 chat, moderation, commentary and grounded Q&A.
+- Claude Code helped improve accessibility and error states in Phase 6, and wrote the browser and restart tests.
 - At runtime the app uses Gemini to moderate chat, write a short reaction after each ball, and choose which stored stat answers a question.

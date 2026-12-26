@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type Score = {
   innings: number;
@@ -39,7 +39,7 @@ type Match = { id: string; latestSeq: number; score: Score };
 type Feed = { score: Score; balls: Ball[] };
 export type LeaderboardEntry = { rank: number; userId: string; name: string; points: number };
 type Settlement = { innings: number; over: number; leaderboard: LeaderboardEntry[] };
-export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[] };
+export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; retryNow: () => void };
 const historySize = 18;
 
 const cacheKey = 'krikbuzz:demo:feed';
@@ -67,6 +67,8 @@ export function useLiveMatch(): LiveMatchState {
   const [connection, setConnection] = useState<Connection>('loading');
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [settlement, setSettlement] = useState<Settlement>();
+
+  const reconnect = useRef(() => {});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -202,12 +204,13 @@ export function useLiveMatch(): LiveMatchState {
     window.addEventListener('offline', () => {
       if (socket) retry();
     }, { signal });
-    window.addEventListener('online', () => {
+    reconnect.current = () => {
       if (retryTimer === undefined) return;
       clearTimeout(retryTimer);
       retryTimer = undefined;
       void connect();
-    }, { signal });
+    };
+    window.addEventListener('online', () => reconnect.current(), { signal });
 
     void connect();
     return () => {
@@ -218,5 +221,5 @@ export function useLiveMatch(): LiveMatchState {
     };
   }, []);
 
-  return { feed, connection, settlement, chat };
+  return { feed, connection, settlement, chat, retryNow: () => reconnect.current() };
 }

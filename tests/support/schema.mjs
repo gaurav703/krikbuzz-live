@@ -20,5 +20,5 @@ export async function createTestSchema(connectionString) {
     await drop();
     throw error;
   }
-  return { pool, drop };
+  return { schema, pool, drop };
 }

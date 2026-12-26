@@ -10,7 +10,7 @@ export function Chat({ live, session, onSessionExpired }: Props) {
   const [text, setText] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const log = useRef<HTMLOListElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
 
   // Chat isn't replayed over the socket, so reload recent messages on reconnect.
@@ -36,7 +36,7 @@ export function Chat({ live, session, onSessionExpired }: Props) {
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (!session || !text.trim()) return;
+    if (!session || pending || !text.trim()) return;
     setPending(true);
     setError('');
     try {
@@ -73,20 +73,22 @@ export function Chat({ live, session, onSessionExpired }: Props) {
       {failed && <p className="error" role="alert">Couldn’t load the chat. <button type="button" className="switch" onClick={() => setReload((count) => count + 1)}>Retry</button></p>}
       {history && !messages.length && <p className="score-message">No messages yet. Say hello.</p>}
       {!!messages.length && (
-        <ol
+        <div
           className="chat-log" ref={log} role="log" aria-label="Chat messages" tabIndex={0}
           onScroll={({ currentTarget: list }) => { atEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40; }}
         >
-          {messages.map((message) => <li key={message.id}><strong>{message.name}</strong>{message.text}</li>)}
-        </ol>
+          <ol>
+            {messages.map((message) => <li key={message.id}><strong>{message.name}</strong>{message.text}</li>)}
+          </ol>
+        </div>
       )}
       {session ? (
         <form onSubmit={send}>
           <label>Message<input value={text} onChange={(event) => setText(event.target.value)} maxLength={280} autoComplete="off" required /></label>
           {error && <p className="error" role="alert">{error}</p>}
-          <button type="submit" disabled={pending}>{pending ? 'Sending…' : 'Send'}</button>
+          <button type="submit" aria-disabled={pending}>{pending ? 'Sending…' : 'Send'}</button>
         </form>
-      ) : <p className="score-message">Log in or sign up below to join the chat.</p>}
+      ) : <p className="score-message"><a href="#account">Log in or sign up</a> to join the chat.</p>}
     </section>
   );
 }

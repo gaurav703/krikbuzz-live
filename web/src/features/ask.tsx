@@ -9,7 +9,7 @@ export function Ask() {
   const [error, setError] = useState('');
 
   async function ask(asked: string) {
-    if (!asked.trim()) return;
+    if (pending || !asked.trim()) return;
     setPending(true);
     setError('');
     setResult(undefined);
@@ -35,11 +35,11 @@ export function Ask() {
       <h2 id="ask-heading">Ask the match</h2>
       <form onSubmit={(event) => { event.preventDefault(); void ask(question); }}>
         <label>Your question<input value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={300} autoComplete="off" required /></label>
-        <button type="submit" disabled={pending}>{pending ? 'Checking the scorebook…' : 'Ask'}</button>
+        <button type="submit" aria-disabled={pending}>{pending ? 'Checking the scorebook…' : 'Ask'}</button>
       </form>
       <div className="suggestions" role="group" aria-label="Example questions">
         {suggestions.map((text) => (
-          <button key={text} type="button" disabled={pending} onClick={() => { setQuestion(text); void ask(text); }}>{text}</button>
+          <button key={text} type="button" aria-disabled={pending} onClick={() => { setQuestion(text); void ask(text); }}>{text}</button>
         ))}
       </div>
       <div aria-live="polite">
