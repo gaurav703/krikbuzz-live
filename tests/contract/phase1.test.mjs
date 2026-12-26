@@ -58,5 +58,10 @@ test('provisioned admin passes the simulation authorization gate', { skip: !admi
   assert.equal(login.status, 200);
   const { user, token } = await login.json();
   assert.equal(user.role, 'admin');
-  assert.equal((await post('/api/matches/demo/simulate', {}, token)).status, 501);
+  const response = await post('/api/matches/demo/simulate', {}, token);
+  assert.equal(response.status, 200);
+  const { ball } = await response.json();
+  assert.equal(ball.type, 'ball');
+  assert.ok(Number.isInteger(ball.seq));
+  assert.equal((await post('/api/matches/missing/simulate', {}, token)).status, 404);
 });

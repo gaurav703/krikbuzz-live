@@ -197,7 +197,7 @@ Check a box after recording evidence. Use the **Live** column only after checkin
 | Railway setup and health | ☐ | ☐ | ☐ | GitHub deploy, private PostgreSQL, migration and public health URL |
 | Railway availability through 31 January | ☐ | ☐ | ☐ | Sleep off, restart verified, usage alert and recent backup |
 | M1 Sign-up, login and admin enforcement | ☐ | ☐ | ☐ | Auth contract output, `401`, `403`, admin success |
-| M2 Simulator and accurate score | ☐ | ☐ | ☐ | Cadence, extras, rollover and restart checks |
+| M2 Simulator and accurate score | ☑ | ☑ | ☐ | Local PostgreSQL: two-second cadence, extras, rollover, restart and mobile score updates |
 | M3 Live fan-out and ordered replay | ☐ | ☐ | ☐ | 50-client timing, message counts, reconnect trace |
 | M4 Prediction locking and leaderboard | ☐ | ☐ | ☐ | Duplicate, lock race, 10/3/0 cases, live update |
 | M5 Chat, rate limit and moderation | ☐ | ☐ | ☐ | Two-browser chat, `422`, `429` |

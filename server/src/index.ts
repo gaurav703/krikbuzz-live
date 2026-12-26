@@ -1,7 +1,9 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { fileURLToPath } from 'node:url';
 import { createPool } from './db/pool.ts';
-import { authenticatedUser, authRoutes } from './routes/auth.ts';
+import { authRoutes } from './routes/auth.ts';
+import { matchRoutes } from './routes/matches.ts';
+import { startDemoSimulator } from './cricket/simulator.ts';
 
 const pool = createPool();
 const app = express();
@@ -16,22 +18,7 @@ app.get('/api/health', async (_request, response) => {
   }
 });
 app.use('/api/auth', authRoutes(pool));
-app.get('/api/matches', async (_request, response) => {
-  const { rows } = await pool.query('SELECT id, name FROM matches ORDER BY id');
-  response.json({ matches: rows });
-});
-app.post('/api/matches/:id/simulate', async (request, response) => {
-  const user = await authenticatedUser(pool, request);
-  if (!user) {
-    response.status(401).json({ error: 'Log in to continue.' });
-    return;
-  }
-  if (user.role !== 'admin') {
-    response.status(403).json({ error: 'Admin access required.' });
-    return;
-  }
-  response.status(501).json({ error: 'The simulator is scheduled for Phase 2.' });
-});
+app.use('/api/matches', matchRoutes(pool));
 app.use('/api', (_request, response) => response.status(404).json({ error: 'API route not found.' }));
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))));
 
@@ -51,6 +38,10 @@ app.use(handleError);
 
 const port = Number(process.env.PORT ?? 3000);
 const server = app.listen(port, '0.0.0.0', () => console.log('Krikbuzz Live listening:', server.address()));
+const stopSimulator = startDemoSimulator(pool);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => server.close(() => void pool.end()));
+  process.once(signal, () => {
+    const stopped = stopSimulator();
+    server.close(() => { void stopped.then(() => pool.end()); });
+  });
 }

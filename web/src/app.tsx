@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { LiveMatch } from './features/live-match';
 
 type Session = { token: string; user: { name: string; role: 'fan' | 'admin' } };
 const storageKey = 'krikbuzz-session';
@@ -9,19 +10,10 @@ function readSession(): Session | null {
 }
 
 export function App() {
-  const [health, setHealth] = useState('Checking connection');
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [session, setSession] = useState(readSession);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/health', { signal: controller.signal })
-      .then((response) => setHealth(response.ok ? 'Server connected' : 'Server unavailable'))
-      .catch(() => { if (!controller.signal.aborted) setHealth('Server unavailable'); });
-    return () => controller.abort();
-  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,12 +64,8 @@ export function App() {
     <main>
       <header>
         <a className="brand" href="/">Krikbuzz <span>Live</span></a>
-        <p role="status">{health}</p>
       </header>
-      <section className="intro" aria-labelledby="intro-heading">
-        <h1 id="intro-heading">Demo match</h1>
-        <p>The match simulator is coming in Phase 2. Fan accounts are ready to try.</p>
-      </section>
+      <LiveMatch />
       <section className="panel" aria-labelledby="auth-heading">
         <h2 id="auth-heading">{session ? `Welcome, ${session.user.name}` : mode === 'signup' ? 'Create a fan account' : 'Log in'}</h2>
         {session ? (
