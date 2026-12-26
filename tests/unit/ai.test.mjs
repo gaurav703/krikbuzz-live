@@ -72,6 +72,7 @@ test('moderation blocks abuse and never approves without a verdict', async () =>
   assert.equal(await isAbusive(ai({ verdict: 'block' }), 'x'), true);
   assert.equal(await isAbusive(ai(new AiError('blocked', 'safety')), 'x'), true);
   assert.equal(await isAbusive(ai(new AiError('unavailable', 'timeout'), { verdict: 'allow' }), 'x'), false);
+  assert.equal(await isAbusive(ai(new AiError('rate-limited', 'quota'), { verdict: 'block' }), 'x'), true);
   await assert.rejects(isAbusive(ai(new AiError('unavailable', 'timeout')), 'x'), { kind: 'unavailable' });
   await assert.rejects(isAbusive(ai({ verdict: 'maybe' }), 'x'), { kind: 'unavailable' });
 });

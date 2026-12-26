@@ -49,10 +49,10 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 
 The Gemini adapter in `server/src/ai/gemini.ts` requests JSON that matches a schema. It applies a timeout and reports each failure as blocked, rate-limited, or unavailable.
 
-- **Chat.** A post passes the session check, validation, the rate limit, and moderation before it is saved and broadcast. A per-fan PostgreSQL lock keeps the limit correct for simultaneous posts. A short word list blocks obvious abuse and Gemini reviews the rest. If there is no verdict, the API returns `503` and publishes nothing.
-- **Commentary.** The delivery transaction adds a job, and a separate worker processes it, so Gemini can’t delay a ball. The server writes the facts, such as bowler, batter and result. Gemini adds one reaction sentence, which is dropped if it contains numbers, names, shots or outcomes. After one retry the factual line is used alone. A rate limit pauses commentary calls for a minute. Updates go out as `{"type":"commentary","ballSeq":120,...}`.
+- **Chat.** A post passes the session check, validation, the rate limit, and moderation before it is saved and broadcast. A per-fan PostgreSQL lock keeps the limit correct for simultaneous posts. A short word list blocks obvious abuse and Gemini reviews the rest. A failed check is retried once after a second. If there is still no verdict, the API returns `503` and publishes nothing.
+- **Commentary.** The delivery transaction adds a job, and a separate worker processes it, so Gemini can’t delay a ball. The server writes the facts, such as bowler, batter and result. Gemini adds one reaction sentence, which is dropped if it contains numbers, names, shots or outcomes. Only wickets, fours and sixes ask Gemini, at most five times a minute per replica, so chat and questions keep most of the request limit. Other balls use the factual line. After one retry the factual line is used alone. A rate limit pauses commentary calls for a minute. Updates go out as `{"type":"commentary","ballSeq":120,...}`.
 - **Innings recap.** The delivery that ends an innings adds one recap job. The server writes up to six facts from the stored balls and Gemini picks three by id. If the pick is invalid or unavailable, the first three are used. The primary key allows one recap per innings. `GET /api/matches/:id/recap` returns the latest.
-- **Ask the match.** Gemini receives only the question and chooses a topic, scope and player from fixed lists. `server/src/cricket/stats.ts` computes the answer from the current match’s stored balls. An injected instruction can at most select a different lookup. Other questions get a refusal.
+- **Ask the match.** Common questions such as the score are matched in code. For the rest, Gemini receives only the question and chooses a topic, scope and player from fixed lists. `server/src/cricket/stats.ts` computes the answer from the current match’s stored balls. An injected instruction can at most select a different lookup. Other questions get a refusal.
 
 `GET /api/matches/:id/chat` returns the 50 latest messages. Chat and commentary messages have no `seq` and aren’t replayed, so the browser reloads them over HTTP after a reconnect.
 
@@ -74,7 +74,7 @@ The WebSocket handshake returns an `X-Replica` header, which `npm run test:repli
 ## Trade-offs and later phases
 
 - The question limit is counted in memory by each process, so two replicas allow twice as many.
-- Commentary calls stop when nobody is watching. One call every two seconds would otherwise be about 43,000 a day.
+- Commentary calls stop when nobody is watching. One call every two seconds would otherwise be about 43,000 a day. While fans watch, only key balls get an AI reaction, because a call per ball could use up the request limit that chat checks need.
 
 - The leaderboard is calculated from all predictions for the match after each settled over. If that becomes slow, store running totals per fan.
 

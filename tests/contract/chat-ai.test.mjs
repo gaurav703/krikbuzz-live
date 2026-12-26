@@ -127,9 +127,9 @@ test('commentary runs after the ball and falls back during an outage', { skip, t
   assert.match(live.commentary, /: FOUR\. Superb under pressure!$/);
 
   generate = async () => { calls++; await delay(300); return outage(); };
-  const down = await bowlAndWait(1);
+  const down = await bowlAndWait(6);
   assert.equal(down.source, 'fallback');
-  assert.match(down.commentary, /: 1 run\.$/);
+  assert.match(down.commentary, /: SIX\.$/);
   assert.ok(down.took < 250, 'Bowling waited for the provider');
   assert.equal(calls, 3, 'Expected one retry');
 
@@ -137,10 +137,26 @@ test('commentary runs after the ball and falls back during an outage', { skip, t
   assert.equal((await bowlAndWait(0)).source, 'fallback');
   fans = true;
   generate = async () => { calls++; throw new AiError('rate-limited', 'quota'); };
-  await bowlAndWait(2);
-  await bowlAndWait(2);
+  await bowlAndWait(4);
+  await bowlAndWait(4);
   assert.equal(calls, 4, 'Expected the provider to be paused after a rate limit');
   assert.equal((await pool.query('SELECT 1 FROM jobs')).rowCount, 0);
+});
+
+test('commentary leaves most of the request limit for chat and questions', { skip, timeout: 20000 }, async (t) => {
+  await pool.query('DELETE FROM jobs');
+  let calls = 0;
+  generate = async () => { calls++; return { reaction: 'Superb under pressure!' }; };
+  t.after(startJobWorker({ pool, ai, hasFans: () => true, broadcast }));
+  const seqs = [];
+  for (const batRuns of [1, 0, 2, 4, 6, 4, 6, 4, 6, 4]) {
+    seqs.push((await simulateDemoBall(pool, { manual: true, outcome: { kind: 'runs', batRuns } })).ball.seq);
+  }
+  while (!seqs.every((seq) => sent.some(({ ballSeq }) => ballSeq === seq))) await delay(50);
+  const lines = seqs.map((seq) => sent.find(({ ballSeq }) => ballSeq === seq).source);
+  assert.deepEqual(lines.slice(0, 3), ['fallback', 'fallback', 'fallback']);
+  assert.equal(lines.filter((source) => source === 'ai').length, 5);
+  assert.equal(calls, 5);
 });
 
 test('an innings gets one recap with three stored facts', { skip, timeout: 20000 }, async (t) => {

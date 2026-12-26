@@ -12,6 +12,10 @@ import { discardJob, retryJob, startQueue } from './queue.ts';
 const maxAttempts = 2;
 const staleMs = 20_000;
 const rateLimitPauseMs = 60_000;
+// Chat and questions share the provider's request limit, so commentary uses only a small part of it.
+const commentaryCallsPerMinute = 5;
+
+const isKeyBall = (ball: Ball) => ball.wicket || ball.batRuns === 4 || ball.batRuns === 6;
 
 type Job = { key: string; attempts: number } & (
   { kind: 'commentary'; payload: { matchId: string; seq: number } } | { kind: 'recap'; payload: { matchId: string; innings: number } }
@@ -21,6 +25,15 @@ type Options = { pool: Pool; ai: Ai; hasFans: (matchId: string) => boolean; broa
 // The simulator adds jobs in its delivery transaction and never waits for this worker.
 export function startJobWorker({ pool, ai, hasFans, broadcast }: Options) {
   let pausedUntil = 0;
+  let commentaryCalls: number[] = [];
+
+  function takeCommentaryCall() {
+    const now = Date.now();
+    commentaryCalls = commentaryCalls.filter((time) => now - time < 60_000);
+    if (commentaryCalls.length >= commentaryCallsPerMinute) return false;
+    commentaryCalls.push(now);
+    return true;
+  }
 
   // Returns null when the caller should use its factual fallback, or 'retry' when the job was put back.
   async function askAi<T>({ key, attempts, payload: { matchId } }: Job, ball: Ball, ask: () => Promise<T | null>): Promise<T | null | 'retry'> {
@@ -44,7 +57,7 @@ export function startJobWorker({ pool, ai, hasFans, broadcast }: Options) {
     const { matchId, seq } = job.payload;
     const [ball] = await readBalls(pool, matchId, seq - 1, 1);
     if (!ball || ball.seq !== seq || ball.commentary) return void await discardJob(pool, job.key);
-    const line = await askAi(job, ball, () => aiLine(ai, ball));
+    const line = isKeyBall(ball) ? await askAi(job, ball, async () => takeCommentaryCall() ? aiLine(ai, ball) : null) : null;
     if (line === 'retry') return;
     const source = line ? 'ai' : 'fallback';
     const commentary = line ?? factualLine(ball);

@@ -44,7 +44,7 @@ export function Chat({ live, session, onSessionExpired }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
         body: JSON.stringify({ text }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(20000),
       });
       if (response.status === 401) {
         onSessionExpired();

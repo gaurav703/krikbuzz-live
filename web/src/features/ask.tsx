@@ -22,7 +22,7 @@ export function Ask() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: asked }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(20000),
       });
       const body = await response.json();
       if (response.ok) setResult({ question: asked, answer: body.answer });

@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 export type AiFailure = 'blocked' | 'rate-limited' | 'unavailable';
 export type AiRequest = { system: string; input: string; schema: object; timeoutMs: number };
 export type Ai = { configured: boolean; generate: (request: AiRequest) => Promise<unknown> };
@@ -7,6 +9,19 @@ export class AiError extends Error {
   constructor(kind: AiFailure, detail: string) {
     super(`${kind}: ${detail}`);
     this.kind = kind;
+  }
+}
+
+const retryDelayMs = 1000;
+
+// For requests a fan is waiting on. Rate limits and slow replies are often brief, so try once more.
+export async function retryOnce<T>(ai: Ai, ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask();
+  } catch (error) {
+    if (!(error instanceof AiError) || error.kind === 'blocked' || !ai.configured) throw error;
+    await delay(retryDelayMs);
+    return ask();
   }
 }
 

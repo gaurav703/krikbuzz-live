@@ -1,4 +1,4 @@
-import { AiError, type Ai } from './gemini.ts';
+import { AiError, retryOnce, type Ai } from './gemini.ts';
 
 // Catches unmistakable abuse without a network call. Gemini reviews the rest.
 const blockedWords = /\b(?:fuck\w*|motherfucker\w*|bitch\w*|cunt\w*|asshole\w*|bastards?|whores?|sluts?|chutiya\w*|madarchod\w*|behenchod\w*|bhenchod\w*|bhosdi\w*|gaandu?|kys|kill yourself)\b/i;
@@ -21,17 +21,16 @@ export function hasBlockedWord(text: string) {
 // Throws AiError when no verdict is available, so callers never publish unreviewed text.
 export async function isAbusive(ai: Ai, text: string) {
   if (hasBlockedWord(text)) return true;
-  const request = { system, input: JSON.stringify({ message: text }), schema, timeoutMs: 4000 };
-  for (let attempt = 1; ; attempt++) {
-    try {
+  const request = { system, input: JSON.stringify({ message: text }), schema, timeoutMs: 6000 };
+  try {
+    return await retryOnce(ai, async () => {
       const result = await ai.generate(request) as { verdict?: unknown } | null;
       if (result?.verdict === 'block') return true;
       if (result?.verdict === 'allow') return false;
       throw new AiError('unavailable', 'unexpected moderation verdict');
-    } catch (error) {
-      if (!(error instanceof AiError)) throw error;
-      if (error.kind === 'blocked') return true;
-      if (error.kind === 'rate-limited' || attempt === 2 || !ai.configured) throw error;
-    }
+    });
+  } catch (error) {
+    if (error instanceof AiError && error.kind === 'blocked') return true;
+    throw error;
   }
 }

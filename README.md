@@ -45,7 +45,7 @@ Signed-in fans pick `0-5`, `6-10` or `11+` runs for the next over. The first del
 Create a Gemini API key in Google AI Studio and set `GEMINI_API_KEY` in `.env` or Railway Variables. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`. Without a key, commentary shows facts only, common questions still work, and chat posts return `503` because messages can’t be reviewed.
 
 - **Chat** allows five attempts per fan in any 10 seconds. Abuse returns `422` and extra attempts return `429`.
-- **Commentary** calls Gemini only while a fan is connected. Other balls get a factual line, which keeps API usage down.
+- **Commentary** calls Gemini only for wickets, fours and sixes while a fan is connected, up to five times a minute per replica. Other balls get a factual line, which leaves the request limit for chat and questions.
 - **Ask the match** is open to guests, with up to 20 questions per minute from one address.
 
 To try these features without a key, run `PORT=4010 node tests/support/fake-gemini.mjs` and start the app with `GEMINI_API_KEY=fake GEMINI_API_URL=http://127.0.0.1:4010`. `tests/contract/chat-ai.test.mjs` needs only `DATABASE_URL`.
@@ -92,17 +92,17 @@ Connect the public GitHub repository to a Railway app service and add private Po
 
 | Feature | Status |
 |---|---|
-| React and Express starter, health check and database migrations | Phase 1 starter |
-| Fan sign-up, login, logout and admin role guard | Phase 1 starter |
-| Automatic live simulation, scoreboard and ordered HTTP ball history | Implemented in Phase 2 |
+| React and Express app, health check and database migrations | Implemented in Phase 1 and checked on the live app |
+| Fan sign-up, login, logout and admin role guard | Implemented in Phase 1 and checked on the live app |
+| Automatic live simulation, scoreboard and ordered HTTP ball history | Implemented in Phase 2 and checked on the live app |
 | WebSocket fan-out, reconnect replay and 50-client check | Implemented in Phase 3 and tested locally |
-| Predictions, over settlement and live leaderboard | Implemented in Phase 4 and tested locally |
-| Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Real Gemini check pending. |
+| Predictions, over settlement and live leaderboard | Implemented in Phase 4 and checked on the live app |
+| Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. With real Gemini on the live app, some chat posts and questions return `503`; fix pending. |
 | Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and tested locally |
 | Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes |
 | Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. Real push delivery and microphone checks pending. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
-| Railway URL | Pending |
+| Live app | [krikbuzz-live-production-0505c990.up.railway.app](https://krikbuzz-live-production-0505c990.up.railway.app) |
 
 ## AI usage log
 
@@ -114,4 +114,4 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Claude Code helped improve accessibility and error states in Phase 6, and wrote the browser and restart tests.
 - Claude Code helped build and test the Phase 7 Redis fan-out, leader election and innings recaps.
 - Claude Code helped build and test the Phase 8 wicket alerts, offline scorecard and voice input.
-- At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction after each ball, and choose which stored stat answers a question.
+- At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction to wickets, fours and sixes, and choose which stored stat answers a question.
