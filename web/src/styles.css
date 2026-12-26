@@ -46,6 +46,8 @@ button:disabled, button[aria-disabled='true'] { opacity: .65; cursor: wait; }
 button.switch { margin-top: .5rem; background: transparent; color: #a6dfb7; padding-inline: 0; text-align: left; }
 .panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
 .panel-grid .panel { max-width: none; }
+.panel.recap { max-width: none; margin-bottom: 1rem; }
+.recap ul { margin: 0; padding-left: 1.2rem; display: grid; gap: .5rem; }
 .prediction-over { font-weight: 650; }
 .buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
 h3 { margin: 1.5rem 0 .5rem; font-size: 1rem; }

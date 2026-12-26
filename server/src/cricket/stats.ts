@@ -6,11 +6,11 @@ export const scopes = ['match', 'current_innings', 'first_innings'] as const;
 export type Query = { topic: typeof topics[number]; scope: typeof scopes[number]; player: string | null };
 
 export const refusal = 'I can’t answer that from this match’s recorded balls. Try asking about the score, run rate, target, top scorer, wickets, extras or the last over.';
-const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
+export const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
 const total = (balls: Ball[]) => balls.reduce((sum, ball) => sum + ball.batRuns + ball.extras, 0);
-const list = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+export const list = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
-function leaders(balls: Ball[], key: 'batter' | 'bowler', value: (ball: Ball) => number) {
+export function leaders(balls: Ball[], key: 'batter' | 'bowler', value: (ball: Ball) => number) {
   const totals = new Map<string, number>();
   for (const ball of balls) totals.set(ball[key], (totals.get(ball[key]) ?? 0) + value(ball));
   const best = Math.max(0, ...totals.values());

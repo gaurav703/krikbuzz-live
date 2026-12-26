@@ -16,13 +16,15 @@
     "test": "node --test --test-concurrency=1 tests/unit/*.test.mjs tests/contract/*.test.mjs",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:e2e": "node --test tests/e2e/*.e2e.mjs",
-    "test:load": "node tests/load/websockets.mjs"
+    "test:load": "node tests/load/websockets.mjs",
+    "test:replicas": "node tests/load/replicas.mjs"
   },
   "dependencies": {
     "express": "5.3.0",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "redis": "6.4.0",
     "ws": "8.23.1"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import express from 'express';
 import { AiError } from '../../server/dist/ai/gemini.js';
 import { simulateDemoBall } from '../../server/dist/cricket/simulator.js';
-import { startCommentaryWorker } from '../../server/dist/jobs/commentary.js';
+import { startJobWorker } from '../../server/dist/jobs/worker.js';
 import { askRoutes } from '../../server/dist/routes/ask.js';
 import { authRoutes } from '../../server/dist/routes/auth.js';
 import { chatRoutes } from '../../server/dist/routes/chat.js';
@@ -111,7 +111,7 @@ test('commentary runs after the ball and falls back during an outage', { skip, t
   await pool.query('DELETE FROM jobs');
   let fans = true;
   let calls = 0;
-  const stop = startCommentaryWorker({ pool, ai, hasFans: () => fans, broadcast });
+  const stop = startJobWorker({ pool, ai, hasFans: () => fans, broadcast });
   t.after(stop);
   async function bowlAndWait(batRuns) {
     const started = Date.now();
@@ -141,4 +141,39 @@ test('commentary runs after the ball and falls back during an outage', { skip, t
   await bowlAndWait(2);
   assert.equal(calls, 4, 'Expected the provider to be paused after a rate limit');
   assert.equal((await pool.query('SELECT 1 FROM jobs')).rowCount, 0);
+});
+
+test('an innings gets one recap with three stored facts', { skip, timeout: 20000 }, async (t) => {
+  await pool.query('TRUNCATE jobs, innings_recaps, deliveries, innings CASCADE');
+  await pool.query('UPDATE matches SET latest_seq = 0');
+  let calls = 0;
+  let answer = { highlights: ['boundaries', 'total', 'top_bowler'] };
+  generate = async ({ schema }) => {
+    if (!schema.properties.highlights) return { reaction: 'Lovely stuff!' };
+    calls++;
+    return answer;
+  };
+  const stops = [0, 1].map(() => startJobWorker({ pool, ai, hasFans: () => true, broadcast }));
+  t.after(() => Promise.all(stops.map((stop) => stop())));
+  async function playInnings() {
+    let ball;
+    do ({ ball } = await simulateDemoBall(pool, { manual: true, outcome: { kind: 'runs', batRuns: 1 } })); while (!ball.score.completed);
+    while (!sent.some(({ type, recap }) => type === 'recap' && recap.innings === ball.innings)) await delay(50);
+    return ball;
+  }
+  await playInnings();
+  const { rows: [first] } = await pool.query('SELECT highlights, source FROM innings_recaps WHERE innings = 1');
+  assert.deepEqual(first, {
+    source: 'ai',
+    highlights: ['Mumbai Meteors hit 0 fours and 0 sixes.', 'Mumbai Meteors finished on 30/0 from 5.0 overs.', 'Chennai Strikers didn’t take a wicket.'],
+  });
+  answer = { highlights: ['total', 'total', 'invented'] };
+  await playInnings();
+  const { rows: [second] } = await pool.query('SELECT highlights, source FROM innings_recaps WHERE innings = 2');
+  assert.equal(second.source, 'fallback');
+  assert.equal(second.highlights.length, 3);
+  assert.match(second.highlights[0], /^The match was tied, with both teams on 30\.$/);
+  await delay(600);
+  assert.equal(calls, 2);
+  assert.equal(sent.filter(({ type }) => type === 'recap').length, 2);
 });

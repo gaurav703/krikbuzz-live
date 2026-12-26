@@ -3,6 +3,7 @@ import { Ask } from './features/ask';
 import { Chat } from './features/chat';
 import { LiveMatch } from './features/live-match';
 import { Predictions } from './features/predictions';
+import { Recap } from './features/recap';
 import { useLiveMatch } from './lib/live-feed';
 
 type Session = { token: string; user: { id: string; name: string; role: 'fan' | 'admin' } };
@@ -89,6 +90,7 @@ export function App() {
         <a href="#account">{session ? 'Account' : 'Log in'}</a>
       </header>
       <LiveMatch live={live} />
+      <Recap live={live} />
       <Predictions live={live} session={session} onSessionExpired={expireSession} />
       <div className="panel-grid">
         <Chat live={live} session={session} onSessionExpired={expireSession} />

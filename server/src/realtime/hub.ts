@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { Pool } from 'pg';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -7,6 +8,7 @@ import { parseSince, readBalls } from '../db/balls.ts';
 export type Broadcast = (matchId: string, update: { type: string; [field: string]: unknown }) => void;
 
 const replayPageSize = 128;
+const replicaId = randomUUID().slice(0, 8);
 const maxBufferedBytes = 512 * 1024;
 
 type Fan = {
@@ -31,6 +33,8 @@ function send(fan: Fan, seq: number, message: string) {
   fan.cursor = seq;
   return true;
 }
+
+export type MatchHub = ReturnType<typeof createMatchHub>;
 
 export function createMatchHub(server: Server, pool: Pool) {
   const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
@@ -68,6 +72,9 @@ export function createMatchHub(server: Server, pool: Pool) {
       fan.replaying = false;
     }
   }
+
+  // Lets the replica checks confirm which server accepted a socket.
+  sockets.on('headers', (headers) => headers.push(`X-Replica: ${replicaId}`));
 
   sockets.on('connection', (socket, request) => {
     socket.on('error', () => socket.terminate());
@@ -110,6 +117,15 @@ export function createMatchHub(server: Server, pool: Pool) {
     for (const fan of rooms.get(matchId) ?? []) sendText(fan.socket, message);
   };
 
+  // Replays stored balls to sockets that missed a notification.
+  function catchUp(matchId: string, latest: number) {
+    for (const fan of rooms.get(matchId) ?? []) {
+      fan.latest = Math.max(fan.latest, latest);
+      if (!fan.replaying && fan.cursor < fan.latest) void replay(matchId, fan, false);
+    }
+  }
+
+  const matchIds = () => [...rooms.keys()];
   const hasFans = (matchId: string) => rooms.has(matchId);
 
   const heartbeat = setInterval(() => {
@@ -129,5 +145,5 @@ export function createMatchHub(server: Server, pool: Pool) {
     sockets.close();
     for (const socket of sockets.clients) socket.terminate();
   }
-  return { publish, broadcast, hasFans, close };
+  return { publish, broadcast, catchUp, matchIds, hasFans, close };
 }

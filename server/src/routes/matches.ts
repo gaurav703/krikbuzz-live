@@ -1,4 +1,5 @@
 import { parseSince, readBalls } from '../db/balls.ts';
+import { readLatestRecap } from '../db/recaps.ts';
 import { Router } from 'express';
 import type { Pool } from 'pg';
 import { demoMatchId, initialInnings, scoreboard } from '../cricket/rules.ts';
@@ -33,6 +34,14 @@ export function matchRoutes(pool: Pool, publish: PublishBall) {
     }
     const balls = await readBalls(pool, request.params.id, since);
     response.json({ balls });
+  });
+
+  router.get('/:id/recap', async (request, response) => {
+    if (!(await pool.query('SELECT 1 FROM matches WHERE id = $1', [request.params.id])).rowCount) {
+      response.status(404).json({ error: 'Match not found.' });
+      return;
+    }
+    response.json({ recap: await readLatestRecap(pool, request.params.id) });
   });
 
   router.post('/:id/simulate', async (request, response) => {

@@ -19,6 +19,14 @@ export async function readBalls(pool: Pool, matchId: string, since: number, limi
   return rows;
 }
 
+export async function readInningsBalls(pool: Pool, matchId: string, innings: number) {
+  const { rows } = await pool.query<Ball>(`
+    SELECT ${ballColumns}
+    FROM deliveries WHERE match_id = $1 AND innings = $2 ORDER BY seq
+  `, [matchId, innings]);
+  return rows;
+}
+
 // A match is two innings, numbered 1-2, 3-4 and so on.
 export async function readCurrentMatchBalls(pool: Pool, matchId: string) {
   const { rows } = await pool.query<Ball>(`

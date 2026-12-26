@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Mobile-first cricket match centre. One Node.js process serves the React app, the REST API and `/ws`, and runs the simulator for the `demo` match. PostgreSQL stores everything.
+Mobile-first cricket match centre. Each Node.js replica serves the React app, the REST API and `/ws`. One elected replica runs the simulator for the `demo` match. PostgreSQL stores everything and Redis shares live events between replicas.
 
 - [PROJECT_PLAN.md](PROJECT_PLAN.md): phases, exact API contract, acceptance checks and task tracker. Read the relevant phase before starting a feature.
 - [ARCHITECTURE.md](ARCHITECTURE.md): data model, delivery flow, replay design and trade-offs.
@@ -19,6 +19,7 @@ npm run dev:web      # Vite, proxies /api and /ws to port 3000
 npm run test:unit    # no server needed
 npm test             # unit and contract tests; needs the built app running
 npm run test:e2e     # installed Chrome; needs the app running
+npm run test:replicas  # needs two replicas behind TEST_BASE_URL
 npm run test:load    # 50-client WebSocket check; needs the app running
 ```
 
@@ -35,6 +36,7 @@ npm run test:load    # 50-client WebSocket check; needs the app running
 
 ## Rules to preserve
 
+- Send live events through `bus` in `server/src/realtime/bus.ts`, not `hub`, so every replica gets them.
 - Commit a delivery and its score in one transaction, then publish it. Never broadcast before the commit.
 - `seq` increases by one per delivery and never resets, including across innings, matches and restarts. Clients treat any gap as an error.
 - Automatic and admin deliveries both go through `simulateDemoBall`, which locks the match row.

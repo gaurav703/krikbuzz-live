@@ -10,6 +10,7 @@ flowchart LR
     T[Simulator in the Node.js process] --> P
     T -->|After commit| H[WebSocket hub]
     H -->|Replay query| P
+    H <-->|Events between replicas| R[(Redis)]
     H -->|WSS| B
 ```
 
@@ -20,7 +21,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 - `users` stores a normalized unique email, display name, Argon2id password hash, and role. Sign-up always creates a fan.
 - `sessions` stores a SHA-256 digest of a random Bearer token and an expiry. The API reads the user’s current role on the server. Signing out removes that session.
 - `matches` stores the latest sequence and last delivery time. `innings` stores runs, wickets, legal balls, batter positions and free-hit state. `deliveries` stores each outcome with its score snapshot. `(match_id, seq)` uniquely identifies a delivery over the lifetime of the demo.
-- `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `chat_attempts` holds recent post times for the rate limit. `jobs` holds one commentary job per delivery until it finishes, and will support recaps and notifications.
+- `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `chat_attempts` holds recent post times for the rate limit. `jobs` holds commentary and recap jobs until they finish. `innings_recaps` stores three highlights per completed innings.
 
 ## How a delivery becomes a score
 
@@ -50,9 +51,19 @@ The Gemini adapter in `server/src/ai/gemini.ts` requests JSON that matches a sch
 
 - **Chat.** A post passes the session check, validation, the rate limit, and moderation before it is saved and broadcast. A per-fan PostgreSQL lock keeps the limit correct for simultaneous posts. A short word list blocks obvious abuse and Gemini reviews the rest. If there is no verdict, the API returns `503` and publishes nothing.
 - **Commentary.** The delivery transaction adds a job, and a separate worker processes it, so Gemini can’t delay a ball. The server writes the facts, such as bowler, batter and result. Gemini adds one reaction sentence, which is dropped if it contains numbers, names, shots or outcomes. After one retry the factual line is used alone. A rate limit pauses commentary calls for a minute. Updates go out as `{"type":"commentary","ballSeq":120,...}`.
+- **Innings recap.** The delivery that ends an innings adds one recap job. The server writes up to six facts from the stored balls and Gemini picks three by id. If the pick is invalid or unavailable, the first three are used. The primary key allows one recap per innings. `GET /api/matches/:id/recap` returns the latest.
 - **Ask the match.** Gemini receives only the question and chooses a topic, scope and player from fixed lists. `server/src/cricket/stats.ts` computes the answer from the current match’s stored balls. An injected instruction can at most select a different lookup. Other questions get a refusal.
 
 `GET /api/matches/:id/chat` returns the 50 latest messages. Chat and commentary messages have no `seq` and aren’t replayed, so the browser reloads them over HTTP after a reconnect.
+
+## Running more than one replica
+
+1. **One simulator.** Each replica tries to take a PostgreSQL advisory lock on its own dedicated connection. The holder bowls. If it stops or crashes, PostgreSQL releases the lock and another replica takes over, usually within a second or two. During a handover, the match row lock and the two-second check still prevent duplicate deliveries.
+2. **Fan-out.** A replica sends each event to its own sockets, then publishes it to Redis for the others. Replicas ignore their own events when they come back.
+3. **Missed events.** Redis Pub/Sub doesn’t store messages. If a watched match is quiet for three seconds, the replica checks PostgreSQL and replays anything missing. Balls therefore keep arriving during a Redis outage, a few seconds late and in order. Chat and leaderboard updates sent during an outage appear on other replicas after a reload.
+4. **Shared jobs.** Replicas claim jobs with `SKIP LOCKED`, so each job runs once at a time. They tell each other which matches have fans, so any of them knows when to use Gemini.
+
+The WebSocket handshake returns an `X-Replica` header, which `npm run test:replicas` uses to confirm that it reached two replicas.
 
 ## Trade-offs and later phases
 
@@ -61,6 +72,5 @@ The Gemini adapter in `server/src/ai/gemini.ts` requests JSON that matches a sch
 
 - The leaderboard is calculated from all predictions for the match after each settled over. If that becomes slow, store running totals per fan.
 
-- One app instance keeps the initial deployment simple. When we add a second replica, Redis will broadcast committed events and PostgreSQL will remain the source for ordered replay and simulation coordination.
 - The web app keeps its Bearer session in browser session storage for tab reloads. Keep scripts and dependencies tightly controlled so they cannot read user sessions through injected JavaScript.
-- The automatic simulator and admin simulation endpoint run now. The hub currently publishes within one Node.js process. Redis fan-out is planned for a later phase. See [the project plan](PROJECT_PLAN.md) for that event flow and the exact API contract.
+- The automatic simulator and admin simulation endpoint run now. See [the project plan](PROJECT_PLAN.md) for that event flow and the exact API contract.

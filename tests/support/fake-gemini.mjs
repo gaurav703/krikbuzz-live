@@ -19,6 +19,7 @@ if (process.argv[1] === import.meta.filename) {
   fakeGemini(({ input, response_format: { schema } }) => {
     if (schema.properties.verdict) return reply({ verdict: /rubbish human/i.test(input) ? 'block' : 'allow' });
     if (schema.properties.reaction) return reply({ reaction: 'What a moment in this contest!' });
+    if (schema.properties.highlights) return reply({ highlights: ['biggest_over', 'boundaries', 'total'] });
     const topic = /scorer/i.test(input) ? 'top_scorer' : /rate/i.test(input) ? 'run_rate' : /over/i.test(input) ? 'last_over' : 'unsupported';
     return reply({ topic, scope: 'match', player: 'none' });
   }).listen(Number(process.env.PORT ?? 4010), '127.0.0.1', () => console.log('Fake Gemini ready'));

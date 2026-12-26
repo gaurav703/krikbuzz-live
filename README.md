@@ -56,6 +56,12 @@ Run `npm run test:load` against the running app on port 3000. Set `TEST_BASE_URL
 
 The unit suite also pauses a history read, injects concurrent updates, and verifies replay across multiple pages.
 
+## Run two replicas
+
+One instance needs no Redis. To run more, set `REDIS_URL` to the same Redis for all of them. PostgreSQL elects one instance to bowl, and another takes over if it stops.
+
+`tests/contract/replicas.test.mjs` starts two servers, crashes the leader, and repeats the check without Redis. It needs `DATABASE_URL`, and `REDIS_URL` for the first part. On Railway, add a private Redis service, set `REDIS_URL` on the app, and raise the app to two replicas. Then run `npm run test:replicas` with `TEST_BASE_URL` set to the public address.
+
 ## Browser checks
 
 Run `npm run test:e2e` against the running app. It uses your installed Chrome, or the Chromium browser at `BROWSER_PATH`. It audits accessibility with axe, signs up and predicts using only the keyboard, checks error recovery, and confirms the feed catches up after going offline. Screenshots go to `test-results/`.
@@ -68,6 +74,7 @@ To check the deployed app, set its address first. These checks create test accou
 export TEST_BASE_URL=https://your-app.up.railway.app
 npm run test:e2e
 npm run test:load
+npm run test:replicas   # after enabling the second replica
 node --test tests/contract/{phase1,live-match,websocket,predictions}.test.mjs
 ```
 
@@ -86,7 +93,8 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Predictions, over settlement and live leaderboard | Implemented in Phase 4 and tested locally |
 | Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Real Gemini check pending. |
 | Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and tested locally |
-| Redis fan-out, innings summaries, wicket alerts, offline scorecard and voice input | Planned for later phases |
+| Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes |
+| Wicket alerts, offline scorecard and voice input | Planned for later phases |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
 | Railway URL | Pending |
 
@@ -98,4 +106,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Claude Code helped build and test the Phase 4 predictions, settlement and leaderboard, and wrote `CLAUDE.md` and the task tracker.
 - Claude Code helped build and test the Phase 5 chat, moderation, commentary and grounded Q&A.
 - Claude Code helped improve accessibility and error states in Phase 6, and wrote the browser and restart tests.
-- At runtime the app uses Gemini to moderate chat, write a short reaction after each ball, and choose which stored stat answers a question.
+- Claude Code helped build and test the Phase 7 Redis fan-out, leader election and innings recaps.
+- At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction after each ball, and choose which stored stat answers a question.

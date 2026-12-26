@@ -39,7 +39,8 @@ type Match = { id: string; latestSeq: number; score: Score };
 type Feed = { score: Score; balls: Ball[] };
 export type LeaderboardEntry = { rank: number; userId: string; name: string; points: number };
 type Settlement = { innings: number; over: number; leaderboard: LeaderboardEntry[] };
-export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; retryNow: () => void };
+export type Recap = { innings: number; score: Score; highlights: string[] };
+export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; recap?: Recap; retryNow: () => void };
 const historySize = 18;
 
 const cacheKey = 'krikbuzz:demo:feed';
@@ -66,6 +67,7 @@ export function useLiveMatch(): LiveMatchState {
   const [feed, setFeed] = useState<Feed>();
   const [connection, setConnection] = useState<Connection>('loading');
   const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [recap, setRecap] = useState<Recap>();
   const [settlement, setSettlement] = useState<Settlement>();
 
   const reconnect = useRef(() => {});
@@ -177,6 +179,7 @@ export function useLiveMatch(): LiveMatchState {
             const message = JSON.parse(event.data);
             if (message.type === 'leaderboard') setSettlement(message);
             if (message.type === 'commentary') addCommentary([{ seq: message.ballSeq, text: message.commentary }]);
+            if (message.type === 'recap') setRecap(message.recap);
             if (message.type === 'chat') setChat((current) => [...current, message.message].slice(-50));
             if (message.type !== 'ball') return;
             apply([message]);
@@ -221,5 +224,5 @@ export function useLiveMatch(): LiveMatchState {
     };
   }, []);
 
-  return { feed, connection, settlement, chat, retryNow: () => reconnect.current() };
+  return { feed, connection, settlement, chat, recap, retryNow: () => reconnect.current() };
 }
