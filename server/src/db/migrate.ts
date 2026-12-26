@@ -5,14 +5,20 @@ import { createPool } from './pool.ts';
 const migrations = new URL('../../../db/migrations/', import.meta.url);
 const pool = createPool();
 
+async function accountFromEnv(prefix: 'ADMIN' | 'DEMO_FAN', name: string, role: 'admin' | 'fan') {
+  const rawEmail = process.env[`${prefix}_EMAIL`];
+  const password = process.env[`${prefix}_PASSWORD`];
+  if (!rawEmail && !password) return null;
+  const email = normalizeEmail(rawEmail);
+  if (!email || !validPassword(password)) throw new Error(`Set a valid ${prefix}_EMAIL and ${prefix}_PASSWORD of at least 12 characters.`);
+  return { prefix, email, name, role, hash: await hashPassword(password) };
+}
+
 try {
-  const email = normalizeEmail(process.env.ADMIN_EMAIL);
-  const password = process.env.ADMIN_PASSWORD;
-  let adminHash: string | undefined;
-  if (process.env.ADMIN_EMAIL || password) {
-    if (!email || !validPassword(password)) throw new Error('Set a valid ADMIN_EMAIL and ADMIN_PASSWORD of at least 12 characters.');
-    adminHash = await hashPassword(password);
-  }
+  const accounts = [
+    await accountFromEnv('ADMIN', 'Demo admin', 'admin'),
+    await accountFromEnv('DEMO_FAN', 'Demo fan', 'fan'),
+  ].filter((account) => account !== null);
 
   const client = await pool.connect();
   try {
@@ -27,13 +33,13 @@ try {
       await client.query(await readFile(new URL(name, migrations), 'utf8'));
       await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [name]);
     }
-    if (email && adminHash) {
+    for (const { prefix, email, name, role, hash } of accounts) {
       await client.query(
-        "INSERT INTO users (email, name, password_hash, role) VALUES ($1, 'Demo admin', $2, 'admin') ON CONFLICT (email) DO NOTHING",
-        [email, adminHash],
+        'INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING',
+        [email, name, hash, role],
       );
       const { rows } = await client.query<{ role: string }>('SELECT role FROM users WHERE email = $1', [email]);
-      if (rows[0]?.role !== 'admin') throw new Error('ADMIN_EMAIL is already in use by a fan. Choose a separate admin email.');
+      if (rows[0]?.role !== role) throw new Error(`${prefix}_EMAIL already belongs to an account with a different role. Choose another email.`);
     }
     await client.query('COMMIT');
     console.log('Database migrations are up to date.');

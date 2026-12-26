@@ -65,3 +65,13 @@ test('provisioned admin passes the simulation authorization gate', { skip: !admi
   assert.ok(Number.isInteger(ball.seq));
   assert.equal((await post('/api/matches/missing/simulate', {}, token)).status, 404);
 });
+
+const fanEmail = process.env.DEMO_FAN_EMAIL;
+const fanPassword = process.env.DEMO_FAN_PASSWORD;
+test('seeded demo fan can log in without admin access', { skip: !fanEmail || !fanPassword }, async () => {
+  const login = await post('/api/auth/login', { email: fanEmail, password: fanPassword });
+  assert.equal(login.status, 200);
+  const { user, token } = await login.json();
+  assert.equal(user.role, 'fan');
+  assert.equal((await post('/api/matches/demo/simulate', {}, token)).status, 403);
+});
