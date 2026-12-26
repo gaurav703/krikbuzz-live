@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { LiveMatch } from './features/live-match';
+import { Predictions } from './features/predictions';
+import { useLiveMatch } from './lib/live-feed';
 
-type Session = { token: string; user: { name: string; role: 'fan' | 'admin' } };
+type Session = { token: string; user: { id: string; name: string; role: 'fan' | 'admin' } };
 const storageKey = 'krikbuzz-session';
 
 function readSession(): Session | null {
@@ -10,6 +12,7 @@ function readSession(): Session | null {
 }
 
 export function App() {
+  const live = useLiveMatch();
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [session, setSession] = useState(readSession);
   const [pending, setPending] = useState(false);
@@ -41,6 +44,13 @@ export function App() {
     }
   }
 
+  function expireSession() {
+    sessionStorage.removeItem(storageKey);
+    setSession(null);
+    setMode('login');
+    setError('Your session expired. Log in again.');
+  }
+
   async function signOut() {
     if (!session) return;
     setPending(true);
@@ -65,7 +75,8 @@ export function App() {
       <header>
         <a className="brand" href="/">Krikbuzz <span>Live</span></a>
       </header>
-      <LiveMatch />
+      <LiveMatch live={live} />
+      <Predictions live={live} session={session} onSessionExpired={expireSession} />
       <section className="panel" aria-labelledby="auth-heading">
         <h2 id="auth-heading">{session ? `Welcome, ${session.user.name}` : mode === 'signup' ? 'Create a fan account' : 'Log in'}</h2>
         {session ? (

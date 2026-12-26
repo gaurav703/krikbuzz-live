@@ -14,14 +14,18 @@ type Fan = {
   replaying: boolean;
 };
 
-function send(fan: Fan, seq: number, message: string) {
-  const { socket } = fan;
+function sendText(socket: WebSocket, message: string) {
   if (socket.readyState !== WebSocket.OPEN) return false;
   if (socket.bufferedAmount + Buffer.byteLength(message) > maxBufferedBytes) {
     socket.terminate();
     return false;
   }
   socket.send(message);
+  return true;
+}
+
+function send(fan: Fan, seq: number, message: string) {
+  if (!sendText(fan.socket, message)) return false;
   fan.cursor = seq;
   return true;
 }
@@ -97,6 +101,13 @@ export function createMatchHub(server: Server, pool: Pool) {
     }
   }
 
+  // For updates outside the delivery sequence. They are not replayed, so clients
+  // reload the matching HTTP endpoint when they reconnect.
+  function broadcast(matchId: string, update: { type: string; [field: string]: unknown }) {
+    const message = JSON.stringify(update);
+    for (const fan of rooms.get(matchId) ?? []) sendText(fan.socket, message);
+  }
+
   const heartbeat = setInterval(() => {
     for (const socket of sockets.clients) {
       if (waitingForPong.has(socket)) {
@@ -114,5 +125,5 @@ export function createMatchHub(server: Server, pool: Pool) {
     sockets.close();
     for (const socket of sockets.clients) socket.terminate();
   }
-  return { publish, close };
+  return { publish, broadcast, close };
 }

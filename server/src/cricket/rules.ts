@@ -1,6 +1,6 @@
 export const demoMatchId = 'demo';
 export const oversPerInnings = 5;
-const ballsPerOver = 6;
+export const ballsPerOver = 6;
 
 const teams = [
   {

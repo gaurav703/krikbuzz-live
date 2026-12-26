@@ -1,6 +1,6 @@
 # Krikbuzz Live architecture
 
-## Phase 3 runtime
+## Current runtime
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 - `users` stores a normalized unique email, display name, Argon2id password hash, and role. Sign-up always creates a fan.
 - `sessions` stores a SHA-256 digest of a random Bearer token and an expiry. The API reads the user’s current role on the server. Signing out removes that session.
 - `matches` stores the latest sequence and last delivery time. `innings` stores runs, wickets, legal balls, batter positions and free-hit state. `deliveries` stores each outcome with its score snapshot. `(match_id, seq)` uniquely identifies a delivery over the lifetime of the demo.
-- `predictions` reserves one entry per user, match, innings, and over. `chat_messages` persists approved messages. `jobs` supports later background commentary, recap, and notification delivery.
+- `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `jobs` supports later background commentary, recap, and notification delivery.
 
 ## How a delivery becomes a score
 
@@ -36,7 +36,17 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 4. Live sockets receive each new ball directly. A gap in server notifications triggers another history read. The hub pings clients every 15 seconds and drops stalled sockets or connections that exceed the 512 KiB output buffer limit.
 5. The browser ignores repeats, uses the HTTP history endpoint to repair unexpected gaps, and retries closed or silent sockets with exponential backoff and jitter. The last score stays visible while reconnecting.
 
+## Predictions and leaderboard
+
+1. A submission takes a shared lock on the match row, then reads the latest delivery to check that the over hasn’t started. The simulator takes an exclusive lock on the same row, so an over cannot begin while a prediction is being accepted. Fans don’t block each other. The primary key rejects duplicates.
+2. The transaction that saves the last ball of an over also scores its predictions. Only pending rows change, so repeating settlement can’t award points twice. If the innings ends early, the same transaction voids predictions for overs that were never bowled.
+3. After the commit, the hub sends the ball and then a `leaderboard` message with the top 20. These messages have no `seq` and aren’t replayed. The browser reloads the leaderboard over HTTP when it reconnects.
+
+`POST /api/matches/:id/predictions` returns `201`, or `409` with a `code` of `locked` or `duplicate`. `GET` on the same path returns the signed-in fan’s ten latest predictions. `GET /api/matches/:id/leaderboard` is public.
+
 ## Trade-offs and later phases
+
+- The leaderboard is calculated from all predictions for the match after each settled over. If that becomes slow, store running totals per fan.
 
 - One app instance keeps the initial deployment simple. When we add a second replica, Redis will broadcast committed events and PostgreSQL will remain the source for ordered replay and simulation coordination.
 - The web app keeps its Bearer session in browser session storage for tab reloads. Keep scripts and dependencies tightly controlled so they cannot read user sessions through injected JavaScript.

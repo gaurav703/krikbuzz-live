@@ -41,6 +41,19 @@ input { width: 100%; background: #12201a; border: 1px solid #608175; padding: .6
 button { cursor: pointer; border: 0; background: #a6dfb7; color: #14231a; font-weight: 650; padding: .5rem .8rem; }
 button:disabled { opacity: .65; cursor: wait; }
 button.switch { margin-top: .5rem; background: transparent; color: #a6dfb7; padding-inline: 0; text-align: left; }
+.prediction-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.prediction-panels .panel { max-width: none; }
+.prediction-over { font-weight: 650; }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+h3 { margin: 1.5rem 0 .5rem; font-size: 1rem; }
+.picks { margin: 0; padding: 0; list-style: none; font-size: .875rem; }
+.picks li { display: flex; justify-content: space-between; gap: 1rem; padding-block: .55rem; border-bottom: 1px solid #365248; }
+.picks strong { text-align: right; }
+.leaderboard { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.leaderboard th { color: #c3d7cb; font-size: .875rem; text-align: left; }
+.leaderboard th, .leaderboard td { padding: .55rem .4rem; border-bottom: 1px solid #365248; overflow-wrap: anywhere; }
+.leaderboard th:last-child, .leaderboard td:last-child { text-align: right; }
+.leaderboard tr[data-you='true'] { background: #294738; font-weight: 650; }
 :focus-visible { outline: 3px solid #e9c567; outline-offset: 3px; }
 .error { color: #ffc6b7; margin: 0; }
 @media (max-width: 360px) { main { padding-inline: .85rem; } }

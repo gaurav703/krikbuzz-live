@@ -5,12 +5,23 @@ import { fileURLToPath } from 'node:url';
 import { createPool } from './db/pool.ts';
 import { authRoutes } from './routes/auth.ts';
 import { matchRoutes } from './routes/matches.ts';
-import { startDemoSimulator } from './cricket/simulator.ts';
+import { predictionRoutes } from './routes/predictions.ts';
+import { startDemoSimulator, type PublishBall } from './cricket/simulator.ts';
+import { readLeaderboard } from './db/predictions.ts';
 
 const pool = createPool();
 const app = express();
 const server = createServer(app);
 const hub = createMatchHub(server, pool);
+
+const publish: PublishBall = (matchId, ball, settled) => {
+  hub.publish(matchId, ball);
+  if (!settled) return;
+  readLeaderboard(pool, matchId)
+    .then((leaderboard) => hub.broadcast(matchId, { type: 'leaderboard', innings: ball.innings, over: ball.over, leaderboard }))
+    .catch((error) => console.error('Leaderboard update failed:', error instanceof Error ? error.message : 'Unknown error'));
+};
+
 app.disable('x-powered-by');
 app.use('/api', express.json({ limit: '8kb' }));
 app.get('/api/health', async (_request, response) => {
@@ -22,7 +33,7 @@ app.get('/api/health', async (_request, response) => {
   }
 });
 app.use('/api/auth', authRoutes(pool));
-app.use('/api/matches', matchRoutes(pool, hub.publish));
+app.use('/api/matches', matchRoutes(pool, publish), predictionRoutes(pool));
 app.use('/api', (_request, response) => response.status(404).json({ error: 'API route not found.' }));
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))));
 
@@ -42,7 +53,7 @@ app.use(handleError);
 
 const port = Number(process.env.PORT ?? 3000);
 server.listen(port, '0.0.0.0', () => console.log('Krikbuzz Live listening:', server.address()));
-const stopSimulator = startDemoSimulator(pool, hub.publish);
+const stopSimulator = startDemoSimulator(pool, publish);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     hub.close();

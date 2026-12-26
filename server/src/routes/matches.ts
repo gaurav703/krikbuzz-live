@@ -49,9 +49,9 @@ export function matchRoutes(pool: Pool, publish: PublishBall) {
       response.status(404).json({ error: 'Match not found.' });
       return;
     }
-    const { ball } = await simulateDemoBall(pool, { manual: true });
-    if (ball) publish(demoMatchId, ball);
-    response.json({ ball });
+    const result = await simulateDemoBall(pool, { manual: true });
+    if (result.ball) publish(demoMatchId, result.ball, result.settled);
+    response.json({ ball: result.ball });
   });
   return router;
 }

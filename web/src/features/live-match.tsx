@@ -1,4 +1,4 @@
-import { useLiveMatch, type Ball, type Score } from '../lib/live-feed';
+import type { Ball, LiveMatchState, Score } from '../lib/live-feed';
 
 function ballText(ball: Ball) {
   const total = ball.batRuns + ball.extras;
@@ -24,8 +24,8 @@ function chaseStatus(score: Score) {
   return `Need ${needed} ${needed === 1 ? 'run' : 'runs'} from ${remaining} ${remaining === 1 ? 'ball' : 'balls'}`;
 }
 
-export function LiveMatch() {
-  const { feed, connection } = useLiveMatch();
+export function LiveMatch({ live }: { live: LiveMatchState }) {
+  const { feed, connection } = live;
   const score = feed?.score;
 
   return (

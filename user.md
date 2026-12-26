@@ -19,7 +19,7 @@ Choose **Sign up** and enter your name, email, and password. If you already have
 
 1. Open **Predictions** and check which over is open.
 2. Choose **0–5**, **6–10**, or **11+** runs and submit before the first delivery of that over. You get one prediction per over.
-3. Check the **Leaderboard** after the over ends. An exact pick earns **10 points**. An adjacent bucket earns **3 points**. Other picks earn **0**. For example, if the over goes for 9 runs, **6–10** earns 10 and either neighboring bucket earns 3.
+3. Check the **Leaderboard** after the over ends. An exact pick earns **10 points**. An adjacent bucket earns **3 points**. Other picks earn **0**. For example, if the over goes for 9 runs, **6–10** earns 10 and either neighboring bucket earns 3. If an innings ends partway through an over, the runs made so far count. If the over is never bowled, your pick is void.
 
 ## Join fan chat
 

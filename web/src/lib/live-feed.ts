@@ -34,6 +34,9 @@ export type Ball = {
 
 type Match = { id: string; latestSeq: number; score: Score };
 type Feed = { score: Score; balls: Ball[] };
+export type LeaderboardEntry = { rank: number; userId: string; name: string; points: number };
+type Settlement = { innings: number; over: number; leaderboard: LeaderboardEntry[] };
+export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement };
 const historySize = 18;
 
 const cacheKey = 'krikbuzz:demo:feed';
@@ -56,9 +59,10 @@ async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json();
 }
 
-export function useLiveMatch() {
+export function useLiveMatch(): LiveMatchState {
   const [feed, setFeed] = useState<Feed>();
   const [connection, setConnection] = useState<Connection>('loading');
+  const [settlement, setSettlement] = useState<Settlement>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -137,9 +141,10 @@ export function useLiveMatch() {
         active.onmessage = (event) => {
           if (socket !== active || signal.aborted) return;
           try {
-            const ball = JSON.parse(event.data);
-            if (ball.type !== 'ball') return;
-            apply([ball]);
+            const message = JSON.parse(event.data);
+            if (message.type === 'leaderboard') setSettlement(message);
+            if (message.type !== 'ball') return;
+            apply([message]);
             attempts = 0;
             setConnection('live');
             watch();
@@ -180,5 +185,5 @@ export function useLiveMatch() {
     };
   }, []);
 
-  return { feed, connection };
+  return { feed, connection, settlement };
 }
