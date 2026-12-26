@@ -136,7 +136,7 @@ test('losing the connection keeps the score and catches up in order', { timeout:
   const newest = async () => Number(await page.locator('.delivery-list li').first().getAttribute('data-seq'));
   await page.locator('.delivery-list li').first().waitFor();
   await context.setOffline(true);
-  await page.getByText('Showing the last received score').waitFor();
+  await page.getByText('Showing the last received score', { exact: false }).waitFor();
   const stopped = await newest();
   assert.ok(await page.locator('.score-value').isVisible());
   await page.waitForTimeout(5000);
@@ -145,4 +145,124 @@ test('losing the connection keeps the score and catches up in order', { timeout:
   await page.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) >= seq + 2, stopped);
   const sequences = await page.locator('.delivery-list li').evaluateAll((items) => items.map((item) => Number(item.dataset.seq)));
   assert.deepEqual(sequences, sequences.map((_, index) => sequences[0] - index));
+});
+
+test('the last scorecard opens offline and catches up when back online', { timeout: 60000 }, async (t) => {
+  const { context, page } = await open(t);
+  await page.goto(base);
+  await live(page);
+  await page.locator('.delivery-list li').first().waitFor();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(async () => Boolean(await caches.match('/')) && navigator.serviceWorker.controller);
+  await page.close();
+
+  await context.setOffline(true);
+  const offline = await context.newPage();
+  await offline.goto(base);
+  await offline.getByText(/You’re offline\. Showing the last received score, saved \d/).waitFor();
+  assert.equal(await offline.locator('.live-status').innerText(), 'Offline');
+  assert.match(await offline.locator('.score-value').innerText(), /^\d+\/\d+$/);
+  const saved = Number(await offline.locator('.delivery-list li').first().getAttribute('data-seq'));
+  await audit(offline, 'offline');
+  await offline.screenshot({ path: fileURLToPath(new URL('offline.png', screenshots)) });
+  await offline.waitForTimeout(2500);
+
+  await context.setOffline(false);
+  await live(offline);
+  await offline.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) > seq + 1, saved);
+  const sequences = await offline.locator('.delivery-list li').evaluateAll((items) => items.map((item) => Number(item.dataset.seq)));
+  assert.deepEqual(sequences, sequences.map((_, index) => sequences[0] - index));
+});
+
+test('a snapshot from an earlier day reloads the recent score', { timeout: 30000 }, async (t) => {
+  const { page } = await open(t);
+  await page.goto(base);
+  await live(page);
+  await page.locator('.delivery-list li').first().waitFor();
+  const cursors = [];
+  page.on('websocket', (socket) => { if (socket.url().includes('/ws?')) cursors.push(Number(new URL(socket.url()).searchParams.get('since'))); });
+  const latest = Number(await page.locator('.delivery-list li').first().getAttribute('data-seq'));
+  await page.addInitScript(() => {
+    const key = 'krikbuzz:demo:feed';
+    const feed = JSON.parse(localStorage.getItem(key));
+    feed.savedAt -= 86_400_000;
+    feed.balls = feed.balls.map((ball, index) => ({ ...ball, seq: index + 1 }));
+    localStorage.setItem(key, JSON.stringify(feed));
+  });
+  await page.reload();
+  await live(page);
+  assert.ok(cursors[0] >= latest, `Asked for every ball since ${cursors[0]}`);
+});
+
+test('spoken questions are reviewed before sending', { timeout: 30000 }, async (t) => {
+  const { page } = await open(t);
+  await page.addInitScript(() => {
+    window.speech = [];
+    class FakeRecognition {
+      start() { window.speech.push(this); }
+      stop() { this.onend(); }
+      abort() {}
+    }
+    window.SpeechRecognition = FakeRecognition;
+    window.webkitSpeechRecognition = FakeRecognition;
+  });
+  await page.goto(base);
+  const question = page.getByRole('textbox', { name: 'Your question' });
+  await page.getByRole('button', { name: 'Speak' }).click();
+  await page.getByText('Listening…').waitFor();
+  await page.evaluate(() => {
+    window.speech[0].onresult({ results: [[{ transcript: 'who is the ' }], [{ transcript: 'top scorer' }]] });
+    window.speech[0].stop();
+  });
+  await page.getByText('Check the question above').waitFor();
+  assert.equal(await question.inputValue(), 'who is the top scorer');
+  assert.equal(await page.locator('.answer').count(), 0, 'Sent without review');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  const spoken = page.locator('.answer');
+  await spoken.waitFor();
+  assert.match(await spoken.innerText(), /top scorer/);
+
+  await page.getByRole('button', { name: 'Speak' }).click();
+  await page.evaluate(() => { window.speech[1].onerror({ error: 'not-allowed' }); window.speech[1].onend(); });
+  await page.getByText('Microphone access is blocked').waitFor();
+  await question.fill('What’s the current run rate?');
+  await question.press('Enter');
+  await page.getByText(/run rate is/).waitFor();
+});
+
+test('browsers without voice input can still type', { timeout: 30000 }, async (t) => {
+  const { page } = await open(t);
+  await page.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; });
+  await page.goto(base);
+  await page.getByText('Voice input isn’t supported in this browser').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Speak' }).count(), 0);
+  assert.ok(await page.getByRole('textbox', { name: 'Your question' }).isEditable());
+});
+
+test('push messages show the latest wicket as one notification', { timeout: 30000 }, async (t) => {
+  const { context, page } = await open(t);
+  await context.grantPermissions(['notifications'], { origin: base });
+  await page.goto(base);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const [worker] = context.serviceWorkers();
+  const cdp = await context.newCDPSession(page);
+  const registered = new Promise((resolve) => {
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => { if (registrations[0]) resolve(registrations[0].registrationId); });
+  });
+  await cdp.send('ServiceWorker.enable');
+  const registrationId = await registered;
+  const push = (title, seq) => cdp.send('ServiceWorker.deliverPushMessage', { origin: base, registrationId, data: JSON.stringify({ title, body: 'Mumbai Meteors 40/4', seq }) });
+  const notifications = () => worker.evaluate(async () => (await globalThis.registration.getNotifications()).map(({ title, body }) => ({ title, body })));
+  async function shownAfter(title, seq) {
+    await push(title, seq);
+    let shown = [];
+    for (let attempt = 0; attempt < 30 && shown[0]?.title !== title; attempt++) {
+      shown = await notifications();
+      await new Promise((resolve) => { setTimeout(resolve, 100); });
+    }
+    return shown;
+  }
+  assert.equal((await shownAfter('Wicket! A is out', 1)).length, 1);
+  const shown = await shownAfter('Wicket! B is out', 2);
+  assert.deepEqual(shown, [{ title: 'Wicket! B is out', body: 'Mumbai Meteors 40/4' }]);
 });

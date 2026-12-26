@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { Ball, LiveMatchState, Score } from '../lib/live-feed';
 
 function ballText(ball: Ball) {
@@ -24,6 +25,16 @@ function chaseStatus(score: Score) {
   return `Need ${needed} ${needed === 1 ? 'run' : 'runs'} from ${remaining} ${remaining === 1 ? 'ball' : 'balls'}`;
 }
 
+function watchNetwork(changed: () => void) {
+  window.addEventListener('online', changed);
+  window.addEventListener('offline', changed);
+  return () => {
+    window.removeEventListener('online', changed);
+    window.removeEventListener('offline', changed);
+  };
+}
+const formatTime = (time: number) => new Date(time).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
 // Screen readers hear wickets and results. Reading out every ball would drown the page.
 function announcement(ball: Ball | undefined) {
   if (!ball) return '';
@@ -34,6 +45,7 @@ function announcement(ball: Ball | undefined) {
 
 export function LiveMatch({ live }: { live: LiveMatchState }) {
   const { feed, connection, retryNow } = live;
+  const online = useSyncExternalStore(watchNetwork, () => navigator.onLine);
   const score = feed?.score;
 
   return (
@@ -41,14 +53,14 @@ export function LiveMatch({ live }: { live: LiveMatchState }) {
       <div className="match-heading">
         <h1 id="match-heading">Demo match</h1>
         <span className="live-status" data-connection={connection} role="status">
-          {connection === 'live' ? 'Live' : connection === 'loading' ? 'Connecting' : 'Reconnecting'}
+          {connection === 'live' ? 'Live' : connection === 'loading' ? 'Connecting' : online ? 'Reconnecting' : 'Offline'}
         </span>
       </div>
       <p className="visually-hidden" role="status">{announcement(feed?.balls.at(-1))}</p>
       {!score && connection !== 'retrying' && <p className="score-message">Loading the live score…</p>}
       {connection === 'retrying' && (
         <p className="score-message">
-          {score ? 'Showing the last received score while we reconnect. ' : 'Couldn’t load the score. Retrying automatically. '}
+          {feed ? `${online ? 'Reconnecting.' : 'You’re offline.'} Showing the last received score, saved ${formatTime(feed.savedAt)}. ` : 'Couldn’t load the score. Retrying automatically. '}
           <button type="button" className="switch" onClick={retryNow}>Retry now</button>
         </p>
       )}

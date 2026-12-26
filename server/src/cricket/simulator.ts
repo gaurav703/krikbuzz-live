@@ -59,6 +59,9 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; 
     await client.query('UPDATE matches SET latest_seq = $2, last_delivery_at = $3 WHERE id = $1', [demoMatchId, seq, now]);
     await client.query("INSERT INTO jobs (key, kind, payload) VALUES ($1, 'commentary', $2)", [`commentary:${demoMatchId}:${seq}`, { matchId: demoMatchId, seq }]);
     const overEnded = next.completed || (delivery.legal && next.legalBalls % ballsPerOver === 0);
+    if (delivery.wicket) {
+      await client.query("INSERT INTO jobs (key, kind, payload) VALUES ($1, 'wicket', $2)", [`wicket:${demoMatchId}:${seq}`, { matchId: demoMatchId, seq }]);
+    }
     if (next.completed) {
       await client.query("INSERT INTO jobs (key, kind, payload) VALUES ($1, 'recap', $2)", [`recap:${demoMatchId}:${next.number}`, { matchId: demoMatchId, innings: next.number }]);
     }

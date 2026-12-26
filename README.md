@@ -62,6 +62,12 @@ One instance needs no Redis. To run more, set `REDIS_URL` to the same Redis for 
 
 `tests/contract/replicas.test.mjs` starts two servers, crashes the leader, and repeats the check without Redis. It needs `DATABASE_URL`, and `REDIS_URL` for the first part. On Railway, add a private Redis service, set `REDIS_URL` on the app, and raise the app to two replicas. Then run `npm run test:replicas` with `TEST_BASE_URL` set to the public address.
 
+## Alerts, offline use and voice
+
+- **Wicket alerts** need a VAPID key pair. Run `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a contact address such as `mailto:you@example.com`). Keep the same pair across deploys, because changing it turns off existing alerts. Without the keys, the app says alerts aren’t available.
+- **Offline scorecard** works after one online visit, using the built app over HTTPS or on `localhost`. The Vite dev server doesn’t register the service worker.
+- **Voice questions** use the browser’s own speech recognition, which may send audio to the browser maker’s service. Browsers without it show the text field only.
+
 ## Browser checks
 
 Run `npm run test:e2e` against the running app. It uses your installed Chrome, or the Chromium browser at `BROWSER_PATH`. It audits accessibility with axe, signs up and predicts using only the keyboard, checks error recovery, and confirms the feed catches up after going offline. Screenshots go to `test-results/`.
@@ -94,7 +100,7 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Real Gemini check pending. |
 | Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and tested locally |
 | Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes |
-| Wicket alerts, offline scorecard and voice input | Planned for later phases |
+| Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. Real push delivery and microphone checks pending. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
 | Railway URL | Pending |
 
@@ -107,4 +113,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Claude Code helped build and test the Phase 5 chat, moderation, commentary and grounded Q&A.
 - Claude Code helped improve accessibility and error states in Phase 6, and wrote the browser and restart tests.
 - Claude Code helped build and test the Phase 7 Redis fan-out, leader election and innings recaps.
+- Claude Code helped build and test the Phase 8 wicket alerts, offline scorecard and voice input.
 - At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction after each ball, and choose which stored stat answers a question.

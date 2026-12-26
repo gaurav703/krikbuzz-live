@@ -10,6 +10,8 @@ import { startDemoSimulator, type PublishBall } from './cricket/simulator.ts';
 import { createGemini } from './ai/gemini.ts';
 import { runAsLeader } from './cricket/leader.ts';
 import { startJobWorker } from './jobs/worker.ts';
+import { createPush, startPushWorker } from './jobs/push.ts';
+import { pushRoutes } from './routes/push.ts';
 import { createBus } from './realtime/bus.ts';
 import { askRoutes } from './routes/ask.ts';
 import { chatRoutes } from './routes/chat.ts';
@@ -20,6 +22,7 @@ const app = express();
 const server = createServer(app);
 const hub = createMatchHub(server, pool);
 const bus = createBus({ hub, pool, url: process.env.REDIS_URL, channel: process.env.REDIS_CHANNEL });
+const push = createPush();
 const ai = createGemini();
 if (!ai.configured) console.warn('GEMINI_API_KEY is not set. Commentary is factual only and chat cannot be moderated, so posting returns 503.');
 
@@ -44,6 +47,7 @@ app.get('/api/health', async (_request, response) => {
   }
 });
 app.use('/api/auth', authRoutes(pool));
+app.use('/api', pushRoutes(pool, push.publicKey));
 app.use('/api/matches', matchRoutes(pool, publish), predictionRoutes(pool), chatRoutes(pool, ai, bus.broadcast), askRoutes(pool, ai));
 app.use('/api', (_request, response) => response.status(404).json({ error: 'API route not found.' }));
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))));
@@ -66,10 +70,11 @@ const port = Number(process.env.PORT ?? 3000);
 server.listen(port, '0.0.0.0', () => console.log('Krikbuzz Live listening:', server.address()));
 const stopSimulator = runAsLeader(process.env.DATABASE_URL!, () => startDemoSimulator(pool, publish));
 const stopJobs = startJobWorker({ pool, ai, hasFans: bus.hasFans, broadcast: bus.broadcast });
+const stopPush = startPushWorker({ pool, send: push.send });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     hub.close();
-    const stopped = Promise.all([stopSimulator(), stopJobs()]);
+    const stopped = Promise.all([stopSimulator(), stopJobs(), stopPush()]);
     server.close(() => {
       void stopped.then(() => {
         bus.close();

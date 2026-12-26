@@ -4,16 +4,14 @@ import { classifyQuestion } from '../ai/ask.ts';
 import { AiError, type Ai } from '../ai/gemini.ts';
 import { answerQuery } from '../cricket/stats.ts';
 import { readCurrentMatchBalls } from '../db/balls.ts';
+import { createAddressLimit } from './rate-limit.ts';
 
 const maxLength = 300;
-const limit = 20;
-const windowMs = 60_000;
 
 export function askRoutes(pool: Pool, ai: Ai) {
   const router = Router();
-  // Questions are open to guests, so cap provider calls per address. Each process counts its own.
-  let windowStart = Date.now();
-  let counts = new Map<string, number>();
+  // Questions are open to guests, so cap provider calls per address.
+  const allowed = createAddressLimit(20, 60_000);
 
   router.post('/:id/ask', async (request, response) => {
     const question = typeof request.body?.question === 'string' ? request.body.question.trim() : '';
@@ -25,17 +23,7 @@ export function askRoutes(pool: Pool, ai: Ai) {
       response.status(404).json({ error: 'Match not found.' });
       return;
     }
-    if (Date.now() - windowStart >= windowMs) {
-      windowStart = Date.now();
-      counts = new Map();
-    }
-    const address = request.ip ?? '';
-    const used = (counts.get(address) ?? 0) + 1;
-    counts.set(address, used);
-    if (used > limit) {
-      response.set('Retry-After', String(Math.ceil((windowStart + windowMs - Date.now()) / 1000))).status(429).json({ error: 'Too many questions. Try again in a minute.' });
-      return;
-    }
+    if (!allowed(request, response)) return;
     try {
       const query = await classifyQuestion(ai, question);
       const balls = query.topic === 'unsupported' ? [] : await readCurrentMatchBalls(pool, request.params.id);

@@ -36,20 +36,23 @@ export type Ball = {
 export type ChatMessage = { id: string; userId: string; name: string; text: string; createdAt: string };
 
 type Match = { id: string; latestSeq: number; score: Score };
-type Feed = { score: Score; balls: Ball[] };
+type Feed = { score: Score; balls: Ball[]; savedAt: number };
 export type LeaderboardEntry = { rank: number; userId: string; name: string; points: number };
 type Settlement = { innings: number; over: number; leaderboard: LeaderboardEntry[] };
 export type Recap = { innings: number; score: Score; highlights: string[] };
 export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; recap?: Recap; retryNow: () => void };
 const historySize = 18;
 
+// Replaying a long absence ball by ball is slow, so older snapshots reload the recent score.
+const maxReplayAgeMs = 10 * 60 * 1000;
+
 const cacheKey = 'krikbuzz:demo:feed';
 type Connection = 'loading' | 'live' | 'retrying';
 
 function savedFeed(): Feed | undefined {
   try {
-    const cached = JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null');
-    if (cached?.score && Array.isArray(cached.balls) && Number.isInteger(cached.balls.at(-1)?.seq)) {
+    const cached = JSON.parse(localStorage.getItem(cacheKey) ?? 'null');
+    if (cached?.score && Array.isArray(cached.balls) && Number.isInteger(cached.balls.at(-1)?.seq) && Number.isFinite(cached.savedAt)) {
       return cached;
     }
   } catch {
@@ -95,14 +98,14 @@ export function useLiveMatch(): LiveMatchState {
       const score = last?.score ?? initialScore;
       if (!score) return;
       cursor = last?.seq ?? cursor;
-      save({ score, balls: [...(snapshot?.balls ?? []), ...fresh.map(withCommentary)].slice(-historySize) });
+      save({ score, balls: [...(snapshot?.balls ?? []), ...fresh.map(withCommentary)].slice(-historySize), savedAt: Date.now() });
     }
 
     function save(next: Feed) {
       snapshot = next;
       setFeed(next);
       try {
-        sessionStorage.setItem(cacheKey, JSON.stringify(next));
+        localStorage.setItem(cacheKey, JSON.stringify(next));
       } catch {
         // The in-memory cursor still handles reconnects in this tab.
       }
@@ -144,13 +147,15 @@ export function useLiveMatch(): LiveMatchState {
 
     async function connect(repairGap = false) {
       try {
-        if (!snapshot) {
+        if (!snapshot || Date.now() - snapshot.savedAt > maxReplayAgeMs) {
           const { matches } = await getJson<{ matches: Match[] }>('/api/matches', signal);
           const demo = matches.find((match) => match.id === 'demo');
           if (!demo) throw new Error('Demo match unavailable');
-          cursor = Math.max(0, demo.latestSeq - historySize);
-          const { balls } = await getJson<{ balls: Ball[] }>(`/api/matches/demo/balls?since=${cursor}`, signal);
+          const since = Math.max(0, demo.latestSeq - historySize);
+          const { balls } = await getJson<{ balls: Ball[] }>(`/api/matches/demo/balls?since=${since}`, signal);
           if (signal.aborted) return;
+          snapshot = undefined;
+          cursor = since;
           apply(balls, demo.score);
         } else if (repairGap) {
           const { balls } = await getJson<{ balls: Ball[] }>(`/api/matches/demo/balls?since=${cursor}`, signal);

@@ -10,7 +10,7 @@ Source: India AI Open Round 2 problem statement and submission checklist supplie
 
 ## 📋 Phase-wise task tracker
 
-Last updated 26 December 2026. **33 of 48 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
+Last updated 26 December 2026. **36 of 50 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
 
 A checked task is finished in the repo or has recorded evidence. The [task completion tracker](#-task-completion-tracker) records what is tested and live for each feature. Update the counts here when you check off a task.
 
@@ -23,7 +23,7 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 | Phase 5: Chat and grounded AI | 🟡 In progress | 6/7 | Verify commentary, moderation and Q&A with a real Gemini key |
 | Phase 6: Product quality and live verification | 🟡 In progress | 3/5 | Mandatory features checked in incognito on the public URL |
 | Phase 7: Redis and innings summaries | 🟡 In progress | 4/5 | Two Railway replicas tested for reconnect and failover |
-| Phase 8: Web app bonuses | ⬜ Not started | 0/3 | Wicket push notifications |
+| Phase 8: Web app bonuses | 🟡 In progress | 3/5 | Receive a real wicket alert in a normal browser |
 | Phase 9: Release and submission | ⬜ Not started | 0/5 | Re-run live checks on the final two-replica release |
 
 ### 🟡 Phase 1 tasks: Repository, auth and deployment shell
@@ -87,11 +87,13 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 - [ ] Two Railway replicas tested for reconnect and failover
 - [x] Three-highlight innings summary, checked against stored stats
 
-### ⬜ Phase 8 tasks: Web app bonuses
+### 🟡 Phase 8 tasks: Web app bonuses
 
-- [ ] Wicket push notifications
-- [ ] Offline scorecard PWA
-- [ ] Voice input for Ask the match
+- [x] Wicket push notifications built
+- [x] Offline scorecard PWA
+- [x] Voice input for Ask the match
+- [ ] Receive a real wicket alert in a normal browser with the page closed
+- [ ] Ask a question with a real microphone
 
 ### ⬜ Phase 9 tasks: Release and submission
 
@@ -302,9 +304,9 @@ Mark a column ✅ after recording evidence. Use the **Live** column only after c
 | M7 Mobile and accessible interface | ✅ | ✅ | ⬜ | Local Chrome tests on 26 Dec: axe audit with no violations, keyboard-only flow, retry states, offline catch-up, and no sideways scrolling from 320 to 1280 px |
 | G1 Two Railway replicas with Redis | ✅ | ✅ | ⬜ | Local tests on 26 Dec with two server processes and Redis 8.12: shared balls and chat, replay on the other replica, crashed leader replaced, catch-up during a Redis outage. Railway check pending. |
 | G2 Three-highlight innings summary | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with a fake Gemini server: one recap per innings, facts match the stored balls, invalid picks rejected. Real Gemini check pending. |
-| Bonus wicket push | ⬜ | ⬜ | ⬜ | Browser subscription and wicket notification |
-| Bonus offline scorecard | ⬜ | ⬜ | ⬜ | Offline snapshot and reconnect check |
-| Bonus voice Q&A | ⬜ | ⬜ | ⬜ | Spoken question and grounded result |
+| Bonus wicket push | ✅ | ⬜ | ⬜ | Local tests on 26 Dec: one send per subscriber and wicket, retry, expired subscriptions removed, and notification shown from a simulated push. Google refused to register the automated browser, so real delivery needs a manual check. |
+| Bonus offline scorecard | ✅ | ✅ | ⬜ | Local Chrome tests on 26 Dec: opens offline and with the server stopped, shows the saved time, then catches up in order |
+| Bonus voice Q&A | ✅ | ⬜ | ⬜ | Local tests on 26 Dec with simulated speech: transcript review, blocked microphone and unsupported browser. Real microphone check pending. |
 
 ### 📅 Suggested work order in IST
 

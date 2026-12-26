@@ -21,7 +21,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 - `users` stores a normalized unique email, display name, Argon2id password hash, and role. Sign-up always creates a fan.
 - `sessions` stores a SHA-256 digest of a random Bearer token and an expiry. The API reads the user’s current role on the server. Signing out removes that session.
 - `matches` stores the latest sequence and last delivery time. `innings` stores runs, wickets, legal balls, batter positions and free-hit state. `deliveries` stores each outcome with its score snapshot. `(match_id, seq)` uniquely identifies a delivery over the lifetime of the demo.
-- `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `chat_attempts` holds recent post times for the rate limit. `jobs` holds commentary and recap jobs until they finish. `innings_recaps` stores three highlights per completed innings.
+- `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `chat_attempts` holds recent post times for the rate limit. `jobs` holds commentary, recap and wicket alert jobs until they finish. `push_subscriptions` stores each browser’s push address and encryption keys. `innings_recaps` stores three highlights per completed innings.
 
 ## How a delivery becomes a score
 
@@ -31,7 +31,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 
 ## WebSocket delivery and replay
 
-1. The browser opens `/ws?matchId=demo&since=120` after applying delivery 120. It keeps the last 18 balls and their score snapshots in session storage for reloads. New tabs load recent history through HTTP.
+1. The browser opens `/ws?matchId=demo&since=120` after applying delivery 120. It keeps the last 18 balls and their score snapshots in local storage for reloads and offline use. New tabs load recent history through HTTP.
 2. The hub registers the socket in the match room before reading the latest sequence. If the latest sequence is 125, it reads deliveries 121 through 125 from PostgreSQL in order. Each JSON message carries `type: "ball"` and an integer `seq`.
 3. While that query is running, a commit for 126 advances the target sequence. The hub keeps reading ordered pages of up to 128 deliveries until the socket catches up. Only the cursor and highest known sequence need to be tracked for each replay. A late notification for a sequence already sent is ignored.
 4. Live sockets receive each new ball directly. A gap in server notifications triggers another history read. The hub pings clients every 15 seconds and drops stalled sockets or connections that exceed the 512 KiB output buffer limit.
@@ -55,6 +55,12 @@ The Gemini adapter in `server/src/ai/gemini.ts` requests JSON that matches a sch
 - **Ask the match.** Gemini receives only the question and chooses a topic, scope and player from fixed lists. `server/src/cricket/stats.ts` computes the answer from the current match’s stored balls. An injected instruction can at most select a different lookup. Other questions get a refusal.
 
 `GET /api/matches/:id/chat` returns the 50 latest messages. Chat and commentary messages have no `seq` and aren’t replayed, so the browser reloads them over HTTP after a reconnect.
+
+## Alerts, offline use and voice
+
+- **Wicket alerts.** The delivery transaction adds one job per wicket. A separate queue turns it into one job per subscription, keyed by wicket and subscription, so each send is queued once. Temporary failures are tried up to three times and alerts older than a minute are dropped. Subscriptions that the push service reports as gone are deleted. The API accepts only addresses at known push services, because the server later sends requests to them.
+- **Offline scorecard.** The service worker stores the page and its assets, and tries the network first for page loads. It never caches `/api`. The page keeps the latest 18 balls and the time in local storage. After ten minutes away it reloads the recent score instead of replaying every missed ball.
+- **Voice.** Speech recognition fills the existing question field. The fan reviews the text and sends it, so spoken and typed questions follow the same path.
 
 ## Running more than one replica
 

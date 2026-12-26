@@ -7,9 +7,8 @@ import type { Ball } from '../cricket/simulator.ts';
 import { readBalls, readInningsBalls } from '../db/balls.ts';
 import type { Recap } from '../db/recaps.ts';
 import type { Broadcast } from '../realtime/hub.ts';
+import { discardJob, retryJob, startQueue } from './queue.ts';
 
-const pollMs = 400;
-const concurrency = 4;
 const maxAttempts = 2;
 const staleMs = 20_000;
 const rateLimitPauseMs = 60_000;
@@ -21,11 +20,7 @@ type Options = { pool: Pool; ai: Ai; hasFans: (matchId: string) => boolean; broa
 
 // The simulator adds jobs in its delivery transaction and never waits for this worker.
 export function startJobWorker({ pool, ai, hasFans, broadcast }: Options) {
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let pausedUntil = 0;
-  let polling: Promise<void> = Promise.resolve();
-  const running = new Set<Promise<void>>();
 
   // Returns null when the caller should use its factual fallback, or 'retry' when the job was put back.
   async function askAi<T>({ key, attempts, payload: { matchId } }: Job, ball: Ball, ask: () => Promise<T | null>): Promise<T | null | 'retry'> {
@@ -40,17 +35,15 @@ export function startJobWorker({ pool, ai, hasFans, broadcast }: Options) {
       console.error(`Job ${key} failed:`, error.message);
       if (error.kind === 'rate-limited') pausedUntil = Date.now() + rateLimitPauseMs;
       if (error.kind !== 'unavailable' || attempts >= maxAttempts) return null;
-      await pool.query("UPDATE jobs SET available_at = now() + interval '1 second' WHERE key = $1", [key]);
+      await retryJob(pool, key);
       return 'retry';
     }
   }
 
-  const discard = (key: string) => pool.query('DELETE FROM jobs WHERE key = $1', [key]);
-
   async function writeCommentary(job: Extract<Job, { kind: 'commentary' }>) {
     const { matchId, seq } = job.payload;
     const [ball] = await readBalls(pool, matchId, seq - 1, 1);
-    if (!ball || ball.seq !== seq || ball.commentary) return void await discard(job.key);
+    if (!ball || ball.seq !== seq || ball.commentary) return void await discardJob(pool, job.key);
     const line = await askAi(job, ball, () => aiLine(ai, ball));
     if (line === 'retry') return;
     const source = line ? 'ai' : 'fallback';
@@ -66,7 +59,7 @@ export function startJobWorker({ pool, ai, hasFans, broadcast }: Options) {
     const { matchId, innings } = job.payload;
     const balls = await readInningsBalls(pool, matchId, innings);
     const last = balls.at(-1);
-    if (!last?.score.completed) return void await discard(job.key);
+    if (!last?.score.completed) return void await discardJob(pool, job.key);
     const facts = inningsFacts(balls);
     const picked = await askAi(job, last, () => pickHighlights(ai, facts));
     if (picked === 'retry') return;
@@ -83,37 +76,5 @@ export function startJobWorker({ pool, ai, hasFans, broadcast }: Options) {
     if (saved.rowCount) broadcast(matchId, { type: 'recap', recap });
   }
 
-  async function poll() {
-    try {
-      const free = concurrency - running.size;
-      if (free > 0) {
-        // Claiming moves available_at forward, so a crashed worker's job becomes available again.
-        // SKIP LOCKED lets replicas share the queue without running a job twice.
-        const { rows } = await pool.query<Job>(`
-          UPDATE jobs SET attempts = attempts + 1, available_at = now() + interval '30 seconds'
-          WHERE key IN (
-            SELECT key FROM jobs WHERE kind IN ('commentary', 'recap') AND completed_at IS NULL AND available_at <= now()
-            ORDER BY available_at LIMIT $1 FOR UPDATE SKIP LOCKED
-          ) RETURNING key, kind, attempts, payload
-        `, [free]);
-        for (const job of rows) {
-          const task = (job.kind === 'recap' ? writeRecap(job) : writeCommentary(job))
-            .catch((error) => console.error(`Job ${job.key} failed:`, error instanceof Error ? error.message : 'Unknown error'))
-            .finally(() => running.delete(task));
-          running.add(task);
-        }
-      }
-    } catch (error) {
-      console.error('Job worker failed:', error instanceof Error ? error.message : 'Unknown error');
-    }
-    if (!stopped) timer = setTimeout(() => { polling = poll(); }, pollMs);
-  }
-
-  polling = poll();
-  return async () => {
-    stopped = true;
-    clearTimeout(timer);
-    await polling;
-    await Promise.all(running);
-  };
+  return startQueue<Job>({ pool, kinds: ['commentary', 'recap'], concurrency: 4, run: (job) => job.kind === 'recap' ? writeRecap(job) : writeCommentary(job) });
 }
