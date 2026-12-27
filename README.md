@@ -32,7 +32,13 @@ With the built app and a test database running, use `node --env-file-if-exists=.
 
 Open the home page and look for **Demo match**. While the API is running, the simulator bowls about every two seconds, even when nobody is watching. The teams play five overs each. An innings can finish early if the batting side loses ten wickets or reaches its target. After the second innings, the demo starts another match and continues the same delivery sequence.
 
-The score shows runs, wickets, overs, and run rate. The browser loads the recent scorecard once and opens `/ws?matchId=demo&since=<seq>`. After a disconnect, it shows the previous score and reconnects with the last applied sequence. The server sends missed balls in order before resuming live updates. Use `GET /api/matches/demo/balls?since=0` to read the stored deliveries, or pass the sequence you last received for incremental results. As an admin, call `POST /api/matches/demo/simulate` with a Bearer token to bowl one extra delivery on demand.
+The score shows runs, wickets, overs, and run rate. The browser loads the recent scorecard once and opens `/ws?matchId=demo&since=<seq>`. After a disconnect, it shows the previous score and reconnects with the last applied sequence. The server sends missed balls in order before resuming live updates. Use `GET /api/matches/demo/balls?since=0` to read the stored deliveries, or pass the sequence you last received for incremental results. 
+
+## Run the match as an admin
+
+Log in with the admin account and open **Admin**, which replaces **Predict**. **Automatic** bowls by itself, with 2 to 30 seconds between balls. **Manual** waits for the admin to bowl a chosen or random ball, and goes back to Automatic after 10 minutes without one. These settings affect everyone watching. Set the match back to Automatic and 2 seconds before running the live or load tests, which expect a steady match. The same controls are available through the [admin API](PROJECT_PLAN.md#-required-api-contract).
+
+`tests/contract/control.test.mjs` needs only `DATABASE_URL`. The admin browser test also needs `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and briefly pauses the match it runs against.
 
 ## Predict an over
 
@@ -100,6 +106,7 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Checked on the live app with real Gemini. |
 | Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and checked on the live app |
 | Redesigned phone and desktop interface | Browser tests pass on the production build running locally against the live API. |
+| Admin screen: automatic or manual bowling, time between balls, chosen results | Tested locally with two processes and in Chrome. |
 | Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps and event sharing between two Railway replicas checked on the live app. A redeploy handed the live match to new replicas with no missed balls; a sudden crash was tested locally. |
 | Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. All three checked on the live app. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
@@ -117,4 +124,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Claude Code helped build and test the Phase 8 wicket alerts, offline scorecard and voice input.
 - Claude Code ran the live checks, including alerts and voice in a normal Chrome browser, and limited AI commentary so chat and questions keep working within Gemini’s request limit.
 - Claude Code designed and built the scoreboard interface for phones and desktop, and updated the browser tests for it.
+- Claude Code designed, built and tested the admin match controls and connection heartbeat.
 - At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction to wickets, fours and sixes, and choose which stored stat answers a question.

@@ -257,6 +257,16 @@ Use JSON and preserve the paths, methods, fields and bucket spellings below. Aut
 | `POST /api/matches/:id/ask` | Accepts `{question}` and returns `{"answer":"..."}`. |
 | `POST /api/matches/:id/simulate` | Requires an authenticated admin. |
 
+Added on 27 December, without changing the routes above. All need an authenticated admin.
+
+| Method and path | Request and result |
+|---|---|
+| `POST /api/matches/:id/simulate` | Optionally accepts `{outcome}`: `"0"`, `"1"`, `"2"`, `"3"`, `"4"`, `"6"`, `"wide"` or `"wicket"`. Without it, the ball is random. |
+| `GET /api/matches/:id/control` | Returns `{"control":{"mode","intervalSeconds"}}`. |
+| `PATCH /api/matches/:id/control` | Accepts `mode` (`automatic` or `manual`), `intervalSeconds` (2, 3, 5, 10, 20 or 30), or both. |
+
+The WebSocket also sends `heartbeat` and `control` messages, and admins get `403` when they submit a prediction.
+
 ## 📊 Data model and event flow
 
 | Record | Fields or constraints that matter |
@@ -304,6 +314,7 @@ Mark a column ✅ after recording evidence. Use the **Live** column only after c
 | M7 Mobile and accessible interface | ✅ | ✅ | ✅ | Local Chrome tests on 26 Dec: axe audit with no violations, keyboard-only flow, retry states, offline catch-up, and no sideways scrolling from 320 to 1280 px. Public URL on 26 Dec, and again with two replicas on 27 Dec: all nine Chrome tests pass. |
 | G1 Two Railway replicas with Redis | ✅ | ✅ | ✅ | Local tests on 26 Dec with two server processes and Redis 8.12: shared balls and chat, replay on the other replica, crashed leader replaced, catch-up during a Redis outage. Public URL on 27 Dec with two Railway replicas: both delivered the same sequence, and a fan moved between them with no gaps or duplicates. A redeploy then replaced both replicas during a live match: 51 balls in order, none missed or repeated, and at most 2.1 seconds between balls. A sudden crash was tested locally only. |
 | G2 Three-highlight innings summary | ✅ | ✅ | ✅ | Local tests on 26 Dec with a fake Gemini server: one recap per innings, facts match the stored balls, invalid picks rejected. Public URL on 26 Dec with real Gemini: an AI-picked recap with three highlights appeared once at the innings close. |
+| Admin match controls (extra) | ✅ | ✅ | ⬜ | Local tests on 27 Dec with two server processes and Redis: `401`, `403` and `400` cases, no automatic balls in manual mode, chosen results reach both replicas, no wicket on a free hit, 3-second pace, return to automatic after 10 idle minutes, and admin predictions refused. Chrome test: a fan stays live through 12 quiet seconds and sees the admin’s six, and the admin screens pass the axe audit from 320 to 1280 px. The migration was applied while the previous release kept bowling. |
 | Bonus wicket push | ✅ | ✅ | ✅ | Local tests on 26 Dec: one send per subscriber and wicket, retry, expired subscriptions removed, and notification shown from a simulated push. Google refused to register the automated browser, so real delivery was checked by hand. Normal Chrome on 27 Dec: a push sent by the app’s own sender with test keys was accepted by Google (201) and shown in 0.6 seconds. On the public URL, alerts first failed because the VAPID private key in Railway was the wrong length. After a new key pair was deployed, an alert for ball 35401 appeared 0.9 seconds after the wicket with the match page closed, and its details matched the stored ball. |
 | Bonus offline scorecard | ✅ | ✅ | ✅ | Local Chrome tests on 26 Dec: opens offline and with the server stopped, shows the saved time, then catches up in order. Public URL on 26 Dec: opens offline and catches up when back online. |
 | Bonus voice Q&A | ✅ | ✅ | ✅ | Local tests on 26 Dec with simulated speech: transcript review, blocked microphone and unsupported browser. Public URL on 27 Dec in normal Chrome: a question played through the computer’s speakers was picked up by the real microphone, reviewed and sent. It named the same top scorer as the typed question, and both totals matched the stored balls. |

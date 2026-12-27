@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { AdminPanel } from './features/admin';
 import { Ask } from './features/ask';
 import { Chat } from './features/chat';
 import { BallFeed, Board, ConnectionNotice, RunRate } from './features/live-match';
@@ -26,7 +27,7 @@ function watchNetwork(changed: () => void) {
   };
 }
 
-const tabs = [{ route: 'match', label: 'Match' }, { route: 'predict', label: 'Predict' }, { route: 'chat', label: 'Chat' }, { route: 'ask', label: 'Ask' }] as const;
+const tabs = [{ route: 'match', label: 'Match' }, { route: 'predict', label: 'Predict' }, { route: 'admin', label: 'Admin' }, { route: 'chat', label: 'Chat' }, { route: 'ask', label: 'Ask' }] as const;
 const titles: Partial<Record<Route, string>> = { login: 'Log in', signup: 'Create account', account: 'Account', alerts: 'Wicket alerts' };
 
 export function App() {
@@ -38,10 +39,15 @@ export function App() {
   const online = useSyncExternalStore(watchNetwork, () => navigator.onLine);
   const desktop = useDesktop();
   const requested = useRoute();
-  const route = session && (requested === 'login' || requested === 'signup') ? 'account' : !session && requested === 'account' ? 'login' : requested;
+  // Admins run the match instead of predicting it, so each role has one of the two tabs.
+  const admin = session?.user.role === 'admin';
+  const home = admin ? 'admin' : 'predict';
+  const route = session && (requested === 'login' || requested === 'signup') ? 'account'
+    : !session && (requested === 'account' || requested === 'admin') ? 'login'
+    : requested === 'predict' || requested === 'admin' ? home : requested;
   const mode = route === 'login' ? 'login' : 'signup';
-  // On a wide screen the match is always visible, so the side panel opens on predictions.
-  const panel = desktop && route === 'match' ? 'predict' : route;
+  // On a wide screen the match is always visible, so the side panel opens on the first tab.
+  const panel = desktop && route === 'match' ? home : route;
   const title = titles[route];
 
   // Remember the last tab, so signing in returns a fan to what they were doing.
@@ -81,7 +87,8 @@ export function App() {
       sessionStorage.setItem(storageKey, JSON.stringify(signedIn));
       setSession(signedIn);
       focusScreen.current = true;
-      goTo(lastTab.current === 'match' ? 'predict' : lastTab.current);
+      const first = signedIn.user.role === 'admin' ? 'admin' : 'predict';
+      goTo(lastTab.current === 'chat' || lastTab.current === 'ask' ? lastTab.current : first);
     } catch {
       setError('Could not reach the server. Try again in a moment.');
     } finally {
@@ -136,7 +143,7 @@ export function App() {
         <ConnectionNotice live={live} online={online} />
         <div className="columns">
           <div className="match-body" hidden={!desktop && route !== 'match'} {...(desktop && { role: 'region', 'aria-label': 'Match details', tabIndex: 0 })}>
-            {!desktop && route === 'match' && <PredictCard state={predictions} />}
+            {!desktop && !admin && route === 'match' && <PredictCard state={predictions} />}
             <BallFeed live={live} />
             <div className="facts"><Recap live={live} /><RunRate score={live.feed?.score} /></div>
           </div>
@@ -145,7 +152,7 @@ export function App() {
               ? <a className="back" href={`#${lastTab.current}`}><Icon name="back" />{desktop ? 'Back' : title}</a>
               : null}
             <nav className="tabs" aria-label="Sections" data-hidden={Boolean(title)}>
-              {tabs.filter((tab) => !desktop || tab.route !== 'match').map((tab) => (
+              {tabs.filter((tab) => tab.route !== (admin ? 'predict' : 'admin') && (!desktop || tab.route !== 'match')).map((tab) => (
                 <a key={tab.route} href={`#${tab.route}`} aria-current={tab.route === panel ? 'page' : undefined}><Icon name={tab.route} />{tab.label}</a>
               ))}
             </nav>
@@ -154,6 +161,12 @@ export function App() {
                 <div className="stack">
                   <PredictCard state={predictions} />
                   <RecentPicks state={predictions} />
+                  <Leaderboard state={predictions} />
+                </div>
+              )}
+              {panel === 'admin' && session && (
+                <div className="stack">
+                  <AdminPanel live={live} token={session.token} onSessionExpired={expireSession} />
                   <Leaderboard state={predictions} />
                 </div>
               )}
@@ -180,13 +193,13 @@ export function App() {
                 {session && panel === 'account' && (
                   <div className="profile">
                     <b className="avatar" aria-hidden="true">{session.user.name.slice(0, 1).toUpperCase()}</b>
-                    <div><h2>{session.user.name}</h2><p className="muted">{place ? `Rank ${place.rank}, ${place.points} points` : 'Not in the top 20 yet'}</p></div>
+                    <div><h2>{session.user.name}{admin && <span className="role">Admin</span>}</h2><p className="muted">{admin ? 'You run the match, so you can’t make predictions.' : place ? `Rank ${place.rank}, ${place.points} points` : 'Not in the top 20 yet'}</p></div>
                   </div>
                 )}
                 <WicketAlerts />
                 {session && panel === 'account' && (
                   <>
-                    <RecentPicks state={predictions} />
+                    {admin ? <a className="button" href="#admin">Run the match</a> : <RecentPicks state={predictions} />}
                     {error && <p className="error" role="alert">{error}</p>}
                     <button type="button" className="button secondary" disabled={pending} onClick={signOut}>{pending ? 'Please wait…' : 'Sign out'}</button>
                   </>

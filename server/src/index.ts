@@ -9,6 +9,7 @@ import { predictionRoutes } from './routes/predictions.ts';
 import { startDemoSimulator, type PublishBall } from './cricket/simulator.ts';
 import { createGemini } from './ai/gemini.ts';
 import { runAsLeader } from './cricket/leader.ts';
+import { demoMatchId } from './cricket/rules.ts';
 import { startJobWorker } from './jobs/worker.ts';
 import { createPush, startPushWorker } from './jobs/push.ts';
 import { pushRoutes } from './routes/push.ts';
@@ -48,7 +49,7 @@ app.get('/api/health', async (_request, response) => {
 });
 app.use('/api/auth', authRoutes(pool));
 app.use('/api', pushRoutes(pool, push.publicKey));
-app.use('/api/matches', matchRoutes(pool, publish), predictionRoutes(pool), chatRoutes(pool, ai, bus.broadcast), askRoutes(pool, ai));
+app.use('/api/matches', matchRoutes(pool, publish, bus.broadcast), predictionRoutes(pool), chatRoutes(pool, ai, bus.broadcast), askRoutes(pool, ai));
 app.use('/api', (_request, response) => response.status(404).json({ error: 'API route not found.' }));
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))));
 
@@ -68,7 +69,7 @@ app.use(handleError);
 
 const port = Number(process.env.PORT ?? 3000);
 server.listen(port, '0.0.0.0', () => console.log('Krikbuzz Live listening:', server.address()));
-const stopSimulator = runAsLeader(process.env.DATABASE_URL!, () => startDemoSimulator(pool, publish));
+const stopSimulator = runAsLeader(process.env.DATABASE_URL!, () => startDemoSimulator(pool, publish, (control) => bus.broadcast(demoMatchId, { type: 'control', control })));
 const stopJobs = startJobWorker({ pool, ai, hasFans: bus.hasFans, broadcast: bus.broadcast });
 const stopPush = startPushWorker({ pool, send: push.send });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

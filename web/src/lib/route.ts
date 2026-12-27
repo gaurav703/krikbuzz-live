@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 // Screens live in the address hash, so links, reloads and the Back button all work.
-const routes = ['match', 'predict', 'chat', 'ask', 'login', 'signup', 'account', 'alerts'] as const;
+const routes = ['match', 'predict', 'chat', 'ask', 'admin', 'login', 'signup', 'account', 'alerts'] as const;
 export type Route = typeof routes[number];
 
 function watch(event: string, target: EventTarget) {

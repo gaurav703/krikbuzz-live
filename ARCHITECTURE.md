@@ -20,7 +20,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 
 - `users` stores a normalized unique email, display name, Argon2id password hash, and role. Sign-up always creates a fan.
 - `sessions` stores a SHA-256 digest of a random Bearer token and an expiry. The API reads the user’s current role on the server. Signing out removes that session.
-- `matches` stores the latest sequence and last delivery time. `innings` stores runs, wickets, legal balls, batter positions and free-hit state. `deliveries` stores each outcome with its score snapshot. `(match_id, seq)` uniquely identifies a delivery over the lifetime of the demo.
+- `matches` stores the latest sequence, last delivery time, bowling mode and seconds between balls. `innings` stores runs, wickets, legal balls, batter positions and free-hit state. `deliveries` stores each outcome with its score snapshot. `(match_id, seq)` uniquely identifies a delivery over the lifetime of the demo.
 - `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `chat_attempts` holds recent post times for the rate limit. `jobs` holds commentary, recap and wicket alert jobs until they finish. `push_subscriptions` stores each browser’s push address and encryption keys. `innings_recaps` stores three highlights per completed innings.
 
 ## How a delivery becomes a score
@@ -28,6 +28,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 1. The simulator takes a PostgreSQL row lock on `demo`. Automatic ticks check the last delivery time. Admin requests use the same lock to ensure simultaneous requests cannot allocate the same sequence.
 2. The rules engine calculates the outcome and next innings state. Wides and no-balls add to the score without adding a legal ball. Strike and chase state carry over from the stored innings.
 3. One transaction saves the delivery and its score snapshot, updates the innings, and advances the match sequence. On restart the simulator resumes from those rows. Both automatic ticks and admin requests publish their ball through the hub after the transaction commits.
+4. An admin can switch the match between automatic and manual, choose 2, 3, 5, 10, 20 or 30 seconds between balls, and choose a ball’s result. The settings live on the `matches` row, so they apply on every replica and survive a restart. The simulator rereads them under the row lock at least once a second. After 10 minutes without a ball, a manual match goes back to automatic. Admins can’t make predictions, because they can choose the result.
 
 ## WebSocket delivery and replay
 
@@ -35,11 +36,11 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 2. The hub registers the socket in the match room before reading the latest sequence. If the latest sequence is 125, it reads deliveries 121 through 125 from PostgreSQL in order. Each JSON message carries `type: "ball"` and an integer `seq`.
 3. While that query is running, a commit for 126 advances the target sequence. The hub keeps reading ordered pages of up to 128 deliveries until the socket catches up. Only the cursor and highest known sequence need to be tracked for each replay. A late notification for a sequence already sent is ignored.
 4. Live sockets receive each new ball directly. A gap in server notifications triggers another history read. The hub pings clients every 15 seconds and drops stalled sockets or connections that exceed the 512 KiB output buffer limit.
-5. The browser ignores repeats, uses the HTTP history endpoint to repair unexpected gaps, and retries closed or silent sockets with exponential backoff and jitter. The last score stays visible while reconnecting.
+5. The browser ignores repeats, uses the HTTP history endpoint to repair unexpected gaps, and retries closed or silent sockets with exponential backoff and jitter. When no ball has arrived for three seconds, the server checks PostgreSQL each second and sends `{"type":"heartbeat","latestSeq":n}`, so a slow or manual match isn’t mistaken for a lost connection. If PostgreSQL is down the heartbeats stop, and the browser shows that it is reconnecting. The last score stays visible while reconnecting.
 
 ## Web interface
 
-The app is one page. The address hash picks the screen (`#match`, `#predict`, `#chat`, `#ask`, `#login`, `#signup`, `#account`, `#alerts`), so links, reloads and the Back button work without a router. Below 1024 px each screen fills the page, with tabs at the bottom and the score at the top. On wider screens the match stays visible and the other screens open in a side panel. The match, chat, questions and alerts stay mounted when hidden, so changing tabs keeps drafts, answers and subscriptions. Fonts come from Google Fonts and load without blocking the page. System fonts are used until then, and offline.
+The app is one page. The address hash picks the screen (`#match`, `#predict`, `#chat`, `#ask`, `#admin`, `#login`, `#signup`, `#account`, `#alerts`), so links, reloads and the Back button work without a router. Admins get `#admin` in place of `#predict`. Below 1024 px each screen fills the page, with tabs at the bottom and the score at the top. On wider screens the match stays visible and the other screens open in a side panel. The match, chat, questions and alerts stay mounted when hidden, so changing tabs keeps drafts, answers and subscriptions. Fonts come from Google Fonts and load without blocking the page. System fonts are used until then, and offline.
 
 ## Predictions and leaderboard
 

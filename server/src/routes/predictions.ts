@@ -33,6 +33,11 @@ export function predictionRoutes(pool: Pool) {
       response.status(401).json({ error: 'Log in to continue.' });
       return;
     }
+    // An admin can choose the next ball, so their pick would not be a fair guess.
+    if (user.role === 'admin') {
+      response.status(403).json({ error: 'Admins run the match, so they can’t make predictions.' });
+      return;
+    }
     const { innings, over, bucket: guess } = request.body ?? {};
     const bucket = buckets.find((name) => name === guess);
     if (!isPositiveInteger(innings) || !isPositiveInteger(over) || over > oversPerInnings || !bucket) {

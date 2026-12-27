@@ -132,6 +132,93 @@ test('keyboard alone can sign up, predict and ask', { timeout: 60000 }, async (t
   assert.equal(await focused(), 'Who is the top scorer?');
 });
 
+const adminEmail = process.env.ADMIN_EMAIL;
+const adminPassword = process.env.ADMIN_PASSWORD;
+test('an admin runs the match while a fan watches', { skip: (!adminEmail || !adminPassword) && 'Set ADMIN_EMAIL and ADMIN_PASSWORD to run', timeout: 90000 }, async (t) => {
+  const { page: fan } = await open(t);
+  await fan.goto(base);
+  await live(fan);
+  assert.equal(await fan.getByRole('link', { name: 'Admin', exact: true }).count(), 0, 'Fans must not see the admin tab');
+
+  const { page, errors } = await open(t);
+  await page.goto(`${base}/#admin`);
+  await page.getByLabel('Email').fill(adminEmail);
+  await page.getByLabel('Password').fill(adminPassword);
+  await page.keyboard.press('Enter');
+  const manual = page.getByRole('button', { name: 'Manual', exact: true });
+  const automatic = page.getByRole('button', { name: 'Automatic', exact: true });
+  await manual.waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Predict', exact: true }).count(), 0);
+  // Leave the shared match automatic, even if a check fails and the page has closed.
+  const { token } = await page.evaluate(() => JSON.parse(sessionStorage.getItem('krikbuzz-session')));
+  const reset = () => fetch(`${base}/api/matches/demo/control`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ mode: 'automatic', intervalSeconds: 2 }),
+  });
+  t.after(async () => assert.equal((await reset()).status, 200));
+  assert.equal((await reset()).status, 200);
+
+  async function check(label) {
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Horizontal scroll on ${label} at ${width}px`);
+      const small = await page.locator('button:visible, nav a:visible, .button:visible').evaluateAll((items) => items.filter((item) => item.getBoundingClientRect().height < 43.5).map((item) => item.textContent));
+      assert.deepEqual(small, [], `Tap targets under 44px on ${label} at ${width}px`);
+      if (width === 390 || width === 1280) {
+        await page.waitForTimeout(300);
+        await audit(page, `${label} at ${width}px`);
+        await page.screenshot({ path: fileURLToPath(new URL(`admin-${label}-${width}.png`, screenshots)) });
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  const five = page.getByRole('button', { name: '5 sec', exact: true });
+  await five.click();
+  await page.getByText('An over takes about 30 seconds.').waitFor();
+  assert.equal(await five.getAttribute('aria-pressed'), 'true');
+  await check('automatic');
+
+  await manual.click();
+  await page.getByText('The match waits for you', { exact: false }).waitFor();
+  await page.waitForTimeout(500);
+  const newest = async () => Number(await fan.locator('.delivery-list li').first().getAttribute('data-seq'));
+  const paused = await newest();
+  await fan.waitForTimeout(12000);
+  assert.equal(await newest(), paused, 'The match bowled by itself in manual mode');
+  assert.equal(await fan.locator('.live-status').innerText(), 'Live', 'A quiet match must not look offline');
+  await fan.reload();
+  await live(fan);
+
+  // A single tap on a result must not bowl it.
+  await page.getByRole('button', { name: 'Six', exact: true }).click();
+  await page.waitForTimeout(500);
+  assert.equal(await newest(), paused);
+  await page.getByRole('button', { name: 'Bowl a six' }).click();
+  await page.locator('.bowled').getByText('Six').waitFor();
+  await fan.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) === seq, paused + 1);
+  assert.equal(await fan.locator('.delivery-list strong').first().innerText(), 'Six');
+  const button = page.getByRole('button', { name: 'Bowl a random ball' });
+  await button.waitFor();
+  await page.setViewportSize({ width: 1470, height: 745 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: fileURLToPath(new URL('admin-manual-laptop.png', screenshots)) });
+  const box = await button.boundingBox();
+  assert.ok(box.y + box.height <= 745, `The bowl button ends at ${box.y + box.height}px on a laptop`);
+  await check('manual');
+
+  await automatic.click();
+  await page.getByText('Time between balls').waitFor();
+  await page.getByRole('button', { name: '2 sec', exact: true }).click();
+  await page.getByText('An over takes about 12 seconds.').waitFor();
+  await fan.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) >= seq, paused + 3);
+  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await page.locator('.role').waitFor();
+  await check('account');
+  assert.deepEqual(errors, []);
+});
+
 test('failed requests offer a retry that recovers', { timeout: 60000 }, async (t) => {
   const { page } = await open(t);
   let failing = true;

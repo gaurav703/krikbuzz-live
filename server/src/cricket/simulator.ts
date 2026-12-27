@@ -1,14 +1,17 @@
 import type { Pool } from 'pg';
 import { settleOver } from '../db/predictions.ts';
+import { manualIdleMs, type MatchControl } from './control.ts';
 import { applyDelivery, ballsPerOver, demoMatchId, initialInnings, randomOutcome, type InningsState, type Outcome } from './rules.ts';
 
-export const deliveryIntervalMs = 2000;
+// How often the simulator looks for a changed mode or interval.
+const checkMs = 1000;
 
 type Delivery = ReturnType<typeof applyDelivery>['delivery'];
 export type Ball = Delivery & { type: 'ball'; seq: number; createdAt: string; commentary: string | null };
 export type PublishBall = (matchId: string, ball: Ball, settled: boolean) => void;
-type MatchRow = { latest_seq: number; last_delivery_at: Date | null };
-type SimulationResult = { ball: Ball; settled: boolean; delay: number } | { ball: null; delay: number };
+type MatchRow = MatchControl & { latest_seq: number; last_delivery_at: Date | null; manual_since: Date | null };
+// `resumed` is set when an idle manual match has just gone back to automatic.
+type SimulationResult = ({ ball: Ball; settled: boolean } | { ball: null }) & { delay: number; resumed?: MatchControl };
 
 export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; outcome?: Outcome } = {}): Promise<SimulationResult> {
   const client = await pool.connect();
@@ -16,15 +19,25 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; 
     await client.query('BEGIN');
     // Automatic ticks and admin requests serialize through the same match row.
     const { rows: [match] } = await client.query<MatchRow>(
-      'SELECT latest_seq, last_delivery_at FROM matches WHERE id = $1 FOR UPDATE', [demoMatchId],
+      `SELECT latest_seq, last_delivery_at, manual_since, bowling_mode AS mode, ball_interval_seconds AS "intervalSeconds"
+      FROM matches WHERE id = $1 FOR UPDATE`, [demoMatchId],
     );
     if (!match) throw new Error('The demo match is missing. Run the database migrations.');
     const { rows: [{ now }] } = await client.query<{ now: Date }>('SELECT clock_timestamp() AS now');
-    if (!options.manual && match.last_delivery_at) {
-      const delay = deliveryIntervalMs - (now.getTime() - match.last_delivery_at.getTime());
+    let resumed: MatchControl | undefined;
+    if (!options.manual) {
+      const lastBallAt = match.last_delivery_at?.getTime() ?? 0;
+      let delay = match.intervalSeconds * 1000 - (now.getTime() - lastBallAt);
+      if (match.mode === 'manual') {
+        delay = manualIdleMs - (now.getTime() - Math.max(lastBallAt, match.manual_since?.getTime() ?? 0));
+        if (delay <= 0) {
+          await client.query("UPDATE matches SET bowling_mode = 'automatic' WHERE id = $1", [demoMatchId]);
+          resumed = { mode: 'automatic', intervalSeconds: match.intervalSeconds };
+        }
+      }
       if (delay > 0) {
         await client.query('COMMIT');
-        return { ball: null, delay };
+        return { ball: null, delay: Math.min(delay, checkMs) };
       }
     }
 
@@ -67,7 +80,7 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; 
     }
     const settled = overEnded && await settleOver(client, demoMatchId, delivery.innings, delivery.over, next.completed);
     await client.query('COMMIT');
-    return { ball: { ...delivery, type: 'ball', seq, createdAt: now.toISOString(), commentary: null }, settled, delay: deliveryIntervalMs };
+    return { ball: { ...delivery, type: 'ball', seq, createdAt: now.toISOString(), commentary: null }, settled, delay: checkMs, resumed };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
@@ -76,16 +89,17 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; 
   }
 }
 
-export function startDemoSimulator(pool: Pool, publish: PublishBall) {
+export function startDemoSimulator(pool: Pool, publish: PublishBall, onResume: (control: MatchControl) => void) {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> = Promise.resolve();
 
   async function tick() {
-    let delay = deliveryIntervalMs;
+    let delay = checkMs;
     try {
       const result = await simulateDemoBall(pool);
       delay = result.delay;
+      if (result.resumed) onResume(result.resumed);
       if (result.ball) publish(demoMatchId, result.ball, result.settled);
     } catch (error) {
       console.error('Demo simulator tick failed:', error instanceof Error ? error.message : 'Unknown error');

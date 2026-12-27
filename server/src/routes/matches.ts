@@ -1,12 +1,15 @@
 import { parseSince, readBalls } from '../db/balls.ts';
 import { readLatestRecap } from '../db/recaps.ts';
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
+import { intervalOptions, parseControl, parseOutcome } from '../cricket/control.ts';
+import { readControl, saveControl } from '../db/control.ts';
+import type { Broadcast } from '../realtime/hub.ts';
 import { demoMatchId, initialInnings, scoreboard } from '../cricket/rules.ts';
 import { simulateDemoBall, type Ball, type PublishBall } from '../cricket/simulator.ts';
 import { authenticatedUser } from './auth.ts';
 
-export function matchRoutes(pool: Pool, publish: PublishBall) {
+export function matchRoutes(pool: Pool, publish: PublishBall, broadcast: Broadcast) {
   const router = Router();
   router.use((_request, response, next) => {
     response.set('Cache-Control', 'no-store');
@@ -44,21 +47,40 @@ export function matchRoutes(pool: Pool, publish: PublishBall) {
     response.json({ recap: await readLatestRecap(pool, request.params.id) });
   });
 
-  router.post('/:id/simulate', async (request, response) => {
+  // Sends the error itself and returns false when the request may not continue.
+  async function allowAdmin(request: Request, response: Response) {
     const user = await authenticatedUser(pool, request);
-    if (!user) {
-      response.status(401).json({ error: 'Log in to continue.' });
+    if (!user) response.status(401).json({ error: 'Log in to continue.' });
+    else if (user.role !== 'admin') response.status(403).json({ error: 'Admin access required.' });
+    else if (request.params.id !== demoMatchId) response.status(404).json({ error: 'Match not found.' });
+    else return true;
+    return false;
+  }
+
+  router.get('/:id/control', async (request, response) => {
+    if (await allowAdmin(request, response)) response.json({ control: await readControl(pool, demoMatchId) });
+  });
+
+  router.patch('/:id/control', async (request, response) => {
+    if (!await allowAdmin(request, response)) return;
+    const change = parseControl(request.body);
+    if (!change) {
+      response.status(400).json({ error: `Send a mode of automatic or manual, or an intervalSeconds of ${intervalOptions.join(', ')}.` });
       return;
     }
-    if (user.role !== 'admin') {
-      response.status(403).json({ error: 'Admin access required.' });
+    const control = await saveControl(pool, demoMatchId, change);
+    broadcast(demoMatchId, { type: 'control', control });
+    response.json({ control });
+  });
+
+  router.post('/:id/simulate', async (request, response) => {
+    if (!await allowAdmin(request, response)) return;
+    const choice = parseOutcome(request.body);
+    if (!choice) {
+      response.status(400).json({ error: 'Send an outcome of 0, 1, 2, 3, 4, 6, wide or wicket, or leave it out for a random ball.' });
       return;
     }
-    if (request.params.id !== demoMatchId) {
-      response.status(404).json({ error: 'Match not found.' });
-      return;
-    }
-    const result = await simulateDemoBall(pool, { manual: true });
+    const result = await simulateDemoBall(pool, { manual: true, ...choice });
     if (result.ball) publish(demoMatchId, result.ball, result.settled);
     response.json({ ball: result.ball });
   });

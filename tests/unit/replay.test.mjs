@@ -37,7 +37,8 @@ test('commits during paged replay and out-of-order notifications stay contiguous
   const caughtUp = Promise.withResolvers();
   const done = Promise.withResolvers();
   socket.on('message', (data) => {
-    const { seq } = JSON.parse(data);
+    const { type, seq } = JSON.parse(data);
+    if (type !== 'ball') return;
     received.push(seq);
     if (seq === 260) caughtUp.resolve();
     if (seq === 262) done.resolve();

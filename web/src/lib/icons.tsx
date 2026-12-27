@@ -9,6 +9,7 @@ const shapes = {
   send: <path d="M5 12h14M13 6l6 6-6 6" />,
   stop: <rect x="7" y="7" width="10" height="10" fill="currentColor" />,
   lock: <><rect x="5" y="11" width="14" height="9" rx="1.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
+  admin: <><circle cx="9" cy="15" r="5.5" /><path d="M6.5 10.5c2 2.5 3 5.5 2.5 10M15 5h6M18 2v6" /></>,
   back: <path d="M15 5l-7 7 7 7" />,
 };
 

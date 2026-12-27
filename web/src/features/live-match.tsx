@@ -8,7 +8,7 @@ export function legalBallsInOver(balls: Ball[], last: Ball) {
   return balls.filter((ball) => ball.innings === last.innings && ball.over === last.over && isLegal(ball)).length;
 }
 
-function ballText(ball: Ball) {
+export function ballText(ball: Ball) {
   const total = runsFrom(ball);
   if (ball.wicket) return `${ball.batter} is out`;
   if (ball.extraType === 'wide') return 'Wide, 1 extra';
@@ -19,7 +19,7 @@ function ballText(ball: Ball) {
   return count(total, 'run');
 }
 
-function BallMarker({ ball }: { ball: Ball }) {
+export function BallMarker({ ball }: { ball: Ball }) {
   const kind = ball.wicket ? 'wicket' : ball.extraType ? 'extra' : ball.batRuns === 6 ? 'six' : ball.batRuns === 4 ? 'four' : ball.batRuns ? 'runs' : 'dot';
   const text = ball.wicket ? 'W' : ball.extraType === 'wide' ? 'Wd' : ball.extraType === 'no-ball' ? 'Nb' : ball.batRuns;
   return <span className="ball" data-kind={kind} aria-hidden="true">{text}</span>;

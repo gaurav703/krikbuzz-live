@@ -40,7 +40,8 @@ type Feed = { score: Score; balls: Ball[]; savedAt: number };
 export type LeaderboardEntry = { rank: number; userId: string; name: string; points: number };
 type Settlement = { innings: number; over: number; leaderboard: LeaderboardEntry[] };
 export type Recap = { innings: number; score: Score; highlights: string[] };
-export type LiveMatchState = { feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; recap?: Recap; retryNow: () => void };
+export type MatchControl = { mode: 'automatic' | 'manual'; intervalSeconds: number };
+export type LiveMatchState = { control?: MatchControl; feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; recap?: Recap; retryNow: () => void };
 const historySize = 18;
 
 // Replaying a long absence ball by ball is slow, so older snapshots reload the recent score.
@@ -72,6 +73,7 @@ export function useLiveMatch(): LiveMatchState {
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [recap, setRecap] = useState<Recap>();
   const [settlement, setSettlement] = useState<Settlement>();
+  const [control, setControl] = useState<MatchControl>();
 
   const reconnect = useRef(() => {});
 
@@ -172,7 +174,7 @@ export function useLiveMatch(): LiveMatchState {
 
         function watch() {
           clearTimeout(watchdog);
-          // The demo produces a ball every two seconds. A silent connection may
+          // Balls or heartbeats arrive every few seconds. A silent connection may
           // survive a network switch without the browser receiving a close frame.
           watchdog = setTimeout(() => retry(), 10000);
         }
@@ -186,8 +188,11 @@ export function useLiveMatch(): LiveMatchState {
             if (message.type === 'commentary') addCommentary([{ seq: message.ballSeq, text: message.commentary }]);
             if (message.type === 'recap') setRecap(message.recap);
             if (message.type === 'chat') setChat((current) => [...current, message.message].slice(-50));
-            if (message.type !== 'ball') return;
-            apply([message]);
+            if (message.type === 'control') setControl(message.control);
+            if (message.type === 'heartbeat') {
+              if (message.latestSeq !== cursor) throw new Error('Gap in match history');
+            } else if (message.type === 'ball') apply([message]);
+            else return;
             attempts = 0;
             setConnection('live');
             watch();
@@ -229,5 +234,5 @@ export function useLiveMatch(): LiveMatchState {
     };
   }, []);
 
-  return { feed, connection, settlement, chat, recap, retryNow: () => reconnect.current() };
+  return { feed, control, connection, settlement, chat, recap, retryNow: () => reconnect.current() };
 }
