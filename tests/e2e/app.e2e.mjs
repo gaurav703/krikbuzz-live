@@ -413,6 +413,10 @@ test('the scorecard follows the match, fits every screen and opens offline', { t
   await page.goto(base);
   await live(page);
   await page.locator('.delivery-list li').first().waitFor();
+  // The winner screen needs the scorecard, so count only while a match is being played.
+  await page.locator('.plates:not(.result)').waitFor({ timeout: nextBalls.timeout });
+  await page.waitForTimeout(1000);
+  requests = 0;
   await page.waitForTimeout(3000);
   if (!await page.locator('.result').count()) assert.equal(requests, 0, 'The scorecard loads only when someone opens it');
   await page.getByRole('button', { name: 'Scorecard', exact: true }).click();
@@ -624,7 +628,7 @@ test('a fan hears how a waiting prediction scored', { timeout: 60000 }, async (t
   const older = { innings: 1, over: 1, bucket: '0-5', points: 3, voided: false };
   await page.route('**/api/matches/demo/predictions', (route) => route.fulfill({ json: { predictions: [{ innings: 1, over: 2, bucket: '6-10', points, voided: false }, older] } }));
   await signUp(page);
-  await page.getByText('Your picks').waitFor();
+  await page.getByRole('heading', { name: 'Your picks' }).waitFor();
   await page.waitForTimeout(500);
   const toast = page.locator('.toast p');
   assert.equal(await toast.count(), 0, 'Old results are not announced');
