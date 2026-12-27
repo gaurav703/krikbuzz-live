@@ -10,7 +10,7 @@ Source: India AI Open Round 2 problem statement and submission checklist supplie
 
 ## 📋 Phase-wise task tracker
 
-Last updated 27 December 2026. **44 of 50 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
+Last updated 27 December 2026. **45 of 50 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
 
 A checked task is finished in the repo or has recorded evidence. The [task completion tracker](#-task-completion-tracker) records what is tested and live for each feature. Update the counts here when you check off a task.
 
@@ -22,7 +22,7 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 | Phase 4: Predictions and leaderboard | ✅ Done | 6/6 | None |
 | Phase 5: Chat and grounded AI | ✅ Done | 7/7 | None |
 | Phase 6: Product quality and live verification | ✅ Done | 5/5 | None |
-| Phase 7: Redis and innings summaries | 🟡 In progress | 4/5 | Two Railway replicas tested for reconnect and failover |
+| Phase 7: Redis and innings summaries | ✅ Done | 5/5 | None |
 | Phase 8: Web app bonuses | ✅ Done | 5/5 | None |
 | Phase 9: Release and submission | ⬜ Not started | 0/5 | Re-run live checks on the final two-replica release |
 
@@ -79,12 +79,12 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 - [x] Mandatory features checked in incognito on the public URL
 - [x] Production restart keeps data and resumes the simulator
 
-### 🟡 Phase 7 tasks: Redis and innings summaries
+### ✅ Phase 7 tasks: Redis and innings summaries
 
 - [x] Redis fan-out for ball, commentary, chat and leaderboard events
 - [x] Simulator leader election with a PostgreSQL advisory lock
 - [x] Two local server processes tested for reconnect, failover and a Redis outage
-- [ ] Two Railway replicas tested for reconnect and failover
+- [x] Two Railway replicas tested for reconnect and failover
 - [x] Three-highlight innings summary, checked against stored stats
 
 ### ✅ Phase 8 tasks: Web app bonuses
@@ -302,7 +302,7 @@ Mark a column ✅ after recording evidence. Use the **Live** column only after c
 | M6a Async commentary | ✅ | ✅ | ✅ | Local tests on 26 Dec with a fake Gemini server: outage fallback, retry, and balls not delayed. Public URL on 26 Dec with real Gemini: AI wrote 19 of the 1,179 stored lines and the rest used the factual fallback. After commentary was limited to key balls, every one of 20 balls had a line and 4 of 7 key balls got an AI reaction, within the five-a-minute cap. |
 | M6b Grounded Q&A | ✅ | ✅ | ✅ | Local tests on 26 Dec with a fake Gemini server: top scorer, missing data, refusals and injection. Public URL on 26 Dec with real Gemini: correct answers and refusals, but some questions got `503`. After commentary was limited to key balls, all 7 questions were answered or refused correctly in about one second. |
 | M7 Mobile and accessible interface | ✅ | ✅ | ✅ | Local Chrome tests on 26 Dec: axe audit with no violations, keyboard-only flow, retry states, offline catch-up, and no sideways scrolling from 320 to 1280 px. Public URL on 26 Dec, and again with two replicas on 27 Dec: all nine Chrome tests pass. |
-| G1 Two Railway replicas with Redis | ✅ | ✅ | ⬜ | Local tests on 26 Dec with two server processes and Redis 8.12: shared balls and chat, replay on the other replica, crashed leader replaced, catch-up during a Redis outage. Public URL on 27 Dec with two Railway replicas: both delivered the same sequence, and a fan moved between them with no gaps or duplicates. Failover on Railway is still to be checked. |
+| G1 Two Railway replicas with Redis | ✅ | ✅ | ✅ | Local tests on 26 Dec with two server processes and Redis 8.12: shared balls and chat, replay on the other replica, crashed leader replaced, catch-up during a Redis outage. Public URL on 27 Dec with two Railway replicas: both delivered the same sequence, and a fan moved between them with no gaps or duplicates. A redeploy then replaced both replicas during a live match: 51 balls in order, none missed or repeated, and at most 2.1 seconds between balls. A sudden crash was tested locally only. |
 | G2 Three-highlight innings summary | ✅ | ✅ | ✅ | Local tests on 26 Dec with a fake Gemini server: one recap per innings, facts match the stored balls, invalid picks rejected. Public URL on 26 Dec with real Gemini: an AI-picked recap with three highlights appeared once at the innings close. |
 | Bonus wicket push | ✅ | ✅ | ✅ | Local tests on 26 Dec: one send per subscriber and wicket, retry, expired subscriptions removed, and notification shown from a simulated push. Google refused to register the automated browser, so real delivery was checked by hand. Normal Chrome on 27 Dec: a push sent by the app’s own sender with test keys was accepted by Google (201) and shown in 0.6 seconds. On the public URL, alerts first failed because the VAPID private key in Railway was the wrong length. After a new key pair was deployed, an alert for ball 35401 appeared 0.9 seconds after the wicket with the match page closed, and its details matched the stored ball. |
 | Bonus offline scorecard | ✅ | ✅ | ✅ | Local Chrome tests on 26 Dec: opens offline and with the server stopped, shows the saved time, then catches up in order. Public URL on 26 Dec: opens offline and catches up when back online. |

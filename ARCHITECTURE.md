@@ -39,7 +39,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 
 ## Web interface
 
-The app is one page. The address hash picks the screen (`#match`, `#predict`, `#chat`, `#ask`, `#login`, `#signup`, `#account`, `#alerts`), so links, reloads and the Back button work without a router. Below 1024 px each screen fills the page, with tabs at the bottom and the score at the top. On wider screens the match stays visible and the other screens open in a side panel. The match, chat, questions and alerts stay mounted when hidden, so changing tabs keeps drafts, answers and subscriptions. Fonts come from Google Fonts, with system fonts as the fallback offline.
+The app is one page. The address hash picks the screen (`#match`, `#predict`, `#chat`, `#ask`, `#login`, `#signup`, `#account`, `#alerts`), so links, reloads and the Back button work without a router. Below 1024 px each screen fills the page, with tabs at the bottom and the score at the top. On wider screens the match stays visible and the other screens open in a side panel. The match, chat, questions and alerts stay mounted when hidden, so changing tabs keeps drafts, answers and subscriptions. Fonts come from Google Fonts and load without blocking the page. System fonts are used until then, and offline.
 
 ## Predictions and leaderboard
 

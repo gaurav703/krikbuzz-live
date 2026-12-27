@@ -100,7 +100,7 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Checked on the live app with real Gemini. |
 | Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and checked on the live app |
 | Redesigned phone and desktop interface | Browser tests pass on the production build running locally against the live API. |
-| Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps and event sharing between two Railway replicas checked on the live app. Failover on Railway is still to be checked. |
+| Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps and event sharing between two Railway replicas checked on the live app. A redeploy handed the live match to new replicas with no missed balls; a sudden crash was tested locally. |
 | Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. All three checked on the live app. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
 | Live app | [krikbuzz-live-production-0505c990.up.railway.app](https://krikbuzz-live-production-0505c990.up.railway.app) |
