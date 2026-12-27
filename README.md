@@ -34,6 +34,8 @@ Open the home page and look for **Demo match**. While the API is running, the si
 
 The score shows runs, wickets, overs, and run rate. The browser loads the recent scorecard once and opens `/ws?matchId=demo&since=<seq>`. After a disconnect, it shows the previous score and reconnects with the last applied sequence. The server sends missed balls in order before resuming live updates. Use `GET /api/matches/demo/balls?since=0` to read the stored deliveries, or pass the sequence you last received for incremental results. 
 
+Choose **Scorecard** above the ball feed for each batter’s and bowler’s figures. `GET /api/matches/demo/scorecard` returns the same figures for the current match.
+
 ## Run the match as an admin
 
 Log in with the admin account and open **Admin**, which replaces **Predict**. **Automatic** bowls by itself, with 2 to 30 seconds between balls. **Manual** waits for the admin to bowl a chosen or random ball, and goes back to Automatic after 10 minutes without one. When a match ends, **Start match now** skips the break by bowling the first ball of the next match. These settings affect everyone watching. Set the match back to Automatic and 2 seconds before running the live or load tests, which expect a steady match. The same controls are available through the [admin API](PROJECT_PLAN.md#-required-api-contract).
@@ -108,6 +110,7 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Redesigned phone and desktop interface | All browser tests pass locally. On the live app, the seven that don’t create an account pass. |
 | Admin screen: automatic or manual bowling, time between balls, chosen results | Tested locally with two processes and in Chrome. Manual mode, a chosen result and the return to automatic checked on the live app. |
 | Match ending: winner screen, one-minute break and **Start match now** | Tested locally with two processes and in Chrome. The winner screen, countdown and automatic restart checked on the live app. |
+| Full scorecard: batting, bowling, extras and fall of wickets | Tested locally in Chrome and against the stored balls |
 | Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps and event sharing between two Railway replicas checked on the live app. A redeploy handed the live match to new replicas with no missed balls; a sudden crash was tested locally. |
 | Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. All three checked on the live app. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
@@ -127,4 +130,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Claude Code designed and built the scoreboard interface for phones and desktop, and updated the browser tests for it.
 - Claude Code designed, built and tested the admin match controls and connection heartbeat.
 - Claude Code designed, built and tested the winner screen and the break between matches.
+- Claude Code designed, built and tested the full scorecard.
 - At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction to wickets, fours and sixes, and choose which stored stat answers a question.

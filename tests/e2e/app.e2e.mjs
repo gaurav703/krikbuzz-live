@@ -340,6 +340,13 @@ test('a finished match shows the winner, both totals and a countdown', { timeout
     const { matches } = await response.json();
     await route.fulfill({ response, json: { matches: matches.map((match) => ({ ...match, latestSeq: 0, score: { ...match.score, ...score } })) } });
   });
+  await page.route('**/scorecard', async (route) => {
+    const response = await route.fetch();
+    const { scorecard } = await response.json();
+    scorecard.matchNumber = 1;
+    scorecard.innings[0].wickets = 6;
+    await route.fulfill({ response, json: { scorecard } });
+  });
   await page.route('**/api/matches/demo/balls**', (route) => route.fulfill({ json: { balls: [] } }));
   const chase = { innings: 2, matchNumber: 1, inningsInMatch: 2, battingTeam: 'Chennai Strikers', battingShortName: 'CHE', bowlingTeam: 'Mumbai Meteors', bowlingShortName: 'MUM', overs: '5.0', legalBalls: 30, target: 45, completed: true };
   const endings = [
@@ -358,7 +365,8 @@ test('a finished match shows the winner, both totals and a countdown', { timeout
     heartbeat();
     await page.getByText('Next match starts in 0:45').waitFor();
     assert.equal((await page.locator('.result b').allInnerTexts()).join(''), letters);
-    assert.deepEqual(await page.locator('.totals dd').allInnerTexts(), ['44', `${end.runs}/${end.wickets}`]);
+    await page.locator('.totals').getByText('44/6').waitFor();
+    assert.deepEqual(await page.locator('.totals dd').allInnerTexts(), ['44/6', `${end.runs}/${end.wickets}`]);
     assert.equal(await page.locator('.confetti').count(), letters === 'TIE' ? 0 : 1);
     if (letters === 'CHE') {
       await page.waitForTimeout(700);
@@ -386,6 +394,69 @@ test('a finished match shows the winner, both totals and a countdown', { timeout
     assert.equal(await page.locator('.mini-score span').last().innerText(), short);
   }
   assert.deepEqual(errors, []);
+});
+
+test('the scorecard follows the match, fits every screen and opens offline', { timeout: 150000 }, async (t) => {
+  const { context, page, errors } = await open(t);
+  let requests = 0;
+  page.on('request', (request) => { if (request.url().endsWith('/scorecard')) requests++; });
+  await page.goto(base);
+  await live(page);
+  await page.locator('.delivery-list li').first().waitFor();
+  await page.waitForTimeout(3000);
+  if (!await page.locator('.result').count()) assert.equal(requests, 0, 'The scorecard loads only when someone opens it');
+  await page.getByRole('button', { name: 'Scorecard', exact: true }).click();
+  await page.locator('.card').first().waitFor();
+  assert.equal(await page.locator('.delivery-list').count(), 0);
+
+  // The total must keep up with the board after a new ball.
+  const before = await page.locator('.teams [aria-pressed="true"] b').innerText();
+  await page.waitForFunction((old) => document.querySelector('.teams [aria-pressed="true"] b')?.textContent !== old, before, nextBalls);
+  await page.waitForFunction(() => {
+    const board = document.querySelector('.plates:not(.result)')?.getAttribute('aria-label')?.match(/^(\d+) runs? for (\d+)/);
+    return board && document.querySelector('.teams [aria-pressed="true"] b')?.textContent === `${board[1]}/${board[2]}`;
+  }, null, nextBalls);
+
+  for (const width of [320, 390, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Horizontal scroll at ${width}px`);
+    const wide = await page.locator('.card').evaluateAll((tables) => tables.filter((table) => table.getBoundingClientRect().right > table.closest('.details').getBoundingClientRect().right + 1).length);
+    assert.equal(wide, 0, `A table is cut off at ${width}px`);
+    if (width === 390 || width === 1280) await audit(page, `scorecard at ${width}px`);
+    await page.screenshot({ path: fileURLToPath(new URL(`scorecard-${width}.png`, screenshots)), fullPage: true });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const teams = page.getByRole('group', { name: 'Team' }).getByRole('button');
+  for (const index of [1, 0]) {
+    await teams.nth(index).click();
+    assert.equal(await teams.nth(index).getAttribute('aria-pressed'), 'true');
+  }
+
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(async () => Boolean(await caches.match('/')) && navigator.serviceWorker.controller);
+  await page.close();
+  await context.setOffline(true);
+  const offline = await context.newPage();
+  await offline.goto(base);
+  await offline.getByRole('button', { name: 'Scorecard', exact: true }).click();
+  await offline.locator('.card').first().waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('a scorecard that fails to load can be retried', { timeout: 60000 }, async (t) => {
+  const { page } = await open(t);
+  let failing = true;
+  await page.route('**/scorecard', (route) => failing ? route.fulfill({ status: 500, json: {} }) : route.continue());
+  await page.goto(base);
+  await live(page);
+  await page.getByRole('button', { name: 'Scorecard', exact: true }).click();
+  await page.getByText('Couldn’t load the scorecard').waitFor();
+  await audit(page, 'scorecard error');
+  failing = false;
+  // It also reloads on the next ball, so the button may already be gone.
+  await page.locator('.scorecard').getByRole('button', { name: 'Retry' }).click({ timeout: 2000 }).catch(() => {});
+  await page.locator('.card').first().waitFor();
 });
 
 test('failed requests offer a retry that recovers', { timeout: 60000 }, async (t) => {

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Ball, LiveMatchState, Score } from '../lib/live-feed';
+import type { ScorecardData } from './scorecard';
 
 const count = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'}`;
 const runsFrom = (ball: Ball) => ball.batRuns + ball.extras;
@@ -99,9 +100,9 @@ function ThisOver({ balls }: { balls: Ball[] }) {
 }
 
 // The winner's name hangs on gold plates, letter by letter, over one burst of confetti.
-function Result({ score, winner, title }: { score: Score; winner: string; title: string }) {
+function Result({ score, winner, title, firstWickets }: { score: Score; winner: string; title: string; firstWickets?: number }) {
   const teams = [
-    { name: score.bowlingTeam, short: score.bowlingShortName, total: String(score.target! - 1) },
+    { name: score.bowlingTeam, short: score.bowlingShortName, total: `${score.target! - 1}${firstWickets === undefined ? '' : `/${firstWickets}`}` },
     { name: score.battingTeam, short: score.battingShortName, total: `${score.runs}/${score.wickets}` },
   ];
   return (
@@ -122,7 +123,7 @@ function Result({ score, winner, title }: { score: Score; winner: string; title:
 
 export type BoardMode = 'full' | 'mini' | 'hidden';
 
-export function Board({ live, mode, desktop }: { live: LiveMatchState; mode: BoardMode; desktop: boolean }) {
+export function Board({ live, mode, desktop, scorecard }: { live: LiveMatchState; mode: BoardMode; desktop: boolean; scorecard?: ScorecardData }) {
   const { feed, connection } = live;
   const score = feed?.score;
   const status = score && describe(score);
@@ -134,7 +135,7 @@ export function Board({ live, mode, desktop }: { live: LiveMatchState; mode: Boa
         <h1 id="match-heading">{title}</h1>
         <p>{score && matchOver(score) ? breakText(live) : status?.detail ?? (connection === 'retrying' ? 'The score will appear when the connection returns.' : 'Loading the live score…')}</p>
       </div>
-      {score && mode === 'full' && status?.winner !== undefined && <Result key={score.matchNumber} score={score} winner={status.winner} title={status.title} />}
+      {score && mode === 'full' && status?.winner !== undefined && <Result key={score.matchNumber} score={score} winner={status.winner} title={status.title} firstWickets={scorecard?.matchNumber === score.matchNumber ? scorecard.innings[0].wickets : undefined} />}
       {score && mode === 'full' && status?.winner === undefined && (
         <>
           <div className="plates" data-digits={`${score.runs}${score.wickets}`.length} role="img" aria-label={`${count(score.runs, 'run')} for ${count(score.wickets, 'wicket')} after ${score.overs} overs`}>

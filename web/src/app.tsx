@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { AdminPanel } from './features/admin';
 import { Ask } from './features/ask';
 import { Chat } from './features/chat';
-import { BallFeed, Board, ConnectionNotice, RunRate } from './features/live-match';
+import { Board, ConnectionNotice, matchOver, RunRate } from './features/live-match';
 import { Leaderboard, PredictCard, RecentPicks, usePredictions } from './features/predictions';
 import { Recap } from './features/recap';
+import { MatchDetails, useScorecard, type MatchView } from './features/scorecard';
 import { WicketAlerts } from './features/wicket-alerts';
 import { Icon } from './lib/icons';
 import { useLiveMatch } from './lib/live-feed';
@@ -130,6 +131,8 @@ export function App() {
   }
 
   const predictions = usePredictions({ live, session, onSessionExpired: expireSession });
+  const [view, setView] = useState<MatchView>('balls');
+  const scorecard = useScorecard(live, matchOver(live.feed?.score) || (view === 'scorecard' && (desktop || route === 'match')));
   const place = predictions.leaderboard?.find(({ userId }) => userId === session?.user.id);
   const status = live.connection === 'live' ? 'Live' : live.connection === 'loading' ? 'Connecting' : online ? 'Reconnecting' : 'Offline';
 
@@ -145,12 +148,12 @@ export function App() {
         </a>
       </header>
       <main>
-        <Board live={live} desktop={desktop} mode={desktop || route === 'match' ? 'full' : title ? 'hidden' : 'mini'} />
+        <Board live={live} scorecard={scorecard.card} desktop={desktop} mode={desktop || route === 'match' ? 'full' : title ? 'hidden' : 'mini'} />
         <ConnectionNotice live={live} online={online} />
         <div className="columns">
           <div className="match-body" hidden={!desktop && route !== 'match'} {...(desktop && { role: 'region', 'aria-label': 'Match details', tabIndex: 0 })}>
             {!desktop && !admin && route === 'match' && <PredictCard state={predictions} />}
-            <BallFeed live={live} />
+            <MatchDetails live={live} state={scorecard} view={view} onView={setView} />
             <div className="facts"><Recap live={live} /><RunRate score={live.feed?.score} /></div>
           </div>
           <div className="side">

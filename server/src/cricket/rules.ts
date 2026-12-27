@@ -35,7 +35,7 @@ export function initialInnings(number = 1): InningsState {
   return { number, runs: 0, wickets: 0, legalBalls: 0, completed: false, striker: 0, nonStriker: 1, freeHit: false };
 }
 
-function teamFor(innings: number) {
+export function teamFor(innings: number) {
   return teams[(innings - 1) % teams.length];
 }
 

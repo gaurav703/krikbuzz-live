@@ -107,6 +107,19 @@ button.bucket:hover:enabled, a.bucket:hover { box-shadow: inset 0 0 0 3px var(--
 .delivery-list strong { display: block; line-height: 1.25; }
 .delivery-list div span { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .after { font: 700 1.4375rem/1 var(--figures); font-variant-numeric: tabular-nums; }
+.details, .scorecard { display: grid; gap: 1.25rem; align-content: start; min-width: 0; }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.teams button { display: grid; gap: .125rem; align-content: center; min-height: 4rem; padding: .5rem .75rem; border-radius: .75rem; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--line); font-size: .9375rem; text-align: left; }
+.teams b { font: 800 1.75rem/1 var(--figures); font-variant-numeric: tabular-nums; }
+.teams [aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--board); font-weight: 700; }
+.card { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.card :is(th, td) { padding: .5rem 0 .5rem .625rem; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
+.card :is(th, td):first-child { padding-left: 0; text-align: left; }
+.card thead th { border-bottom: 2px solid var(--ink); color: var(--muted); font-size: .9rem; }
+.card abbr { text-decoration: none; }
+.card tbody th { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; } .card tbody th span { display: block; color: var(--muted); font-size: .875rem; font-weight: 400; }
+.card tfoot th { font-weight: 700; }
+.card-note { font-size: .9375rem; } .card-note b { display: block; }
 .facts { display: grid; gap: 1.75rem; align-content: start; }
 .fact { display: grid; gap: .5rem; }
 .fact ul { display: grid; gap: .5rem; font-size: .9375rem; }

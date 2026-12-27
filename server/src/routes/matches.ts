@@ -1,8 +1,9 @@
-import { parseSince, readBalls } from '../db/balls.ts';
+import { parseSince, readBalls, readCurrentMatchBalls } from '../db/balls.ts';
 import { readLatestRecap } from '../db/recaps.ts';
 import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import { intervalOptions, parseControl, parseOutcome } from '../cricket/control.ts';
+import { buildScorecard } from '../cricket/scorecard.ts';
 import { readControl, saveControl } from '../db/control.ts';
 import type { Broadcast } from '../realtime/hub.ts';
 import { demoMatchId, initialInnings, scoreboard } from '../cricket/rules.ts';
@@ -39,6 +40,15 @@ export function matchRoutes(pool: Pool, publish: PublishBall, broadcast: Broadca
     noteVisit(request.params.id);
     const balls = await readBalls(pool, request.params.id, since);
     response.json({ balls });
+  });
+
+  router.get('/:id/scorecard', async (request, response) => {
+    if (!(await pool.query('SELECT 1 FROM matches WHERE id = $1', [request.params.id])).rowCount) {
+      response.status(404).json({ error: 'Match not found.' });
+      return;
+    }
+    noteVisit(request.params.id);
+    response.json({ scorecard: buildScorecard(await readCurrentMatchBalls(pool, request.params.id)) });
   });
 
   router.get('/:id/recap', async (request, response) => {
