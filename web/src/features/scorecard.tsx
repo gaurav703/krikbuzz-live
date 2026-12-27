@@ -6,13 +6,14 @@ type Innings = {
   innings: number; team: string; shortName: string; started: boolean; completed: boolean;
   runs: number; wickets: number; overs: string;
   extras: { total: number; wides: number; noBalls: number };
+  runsByOver: { over: number; runs: number; wickets: number }[];
   batting: { name: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: number; outTo: string | null }[];
   yetToBat: string[];
   bowling: { name: string; overs: string; runs: number; wickets: number; economy: number }[];
   fallOfWickets: { name: string; runs: number; wickets: number; overs: string }[];
 };
-export type ScorecardData = { seq: number; matchNumber: number; innings: Innings[] };
-const cacheKey = 'krikbuzz:demo:scorecard';
+export type ScorecardData = { seq: number; matchNumber: number; innings: Innings[]; playerOfTheMatch: { name: string; team: string; figures: string } | null };
+const cacheKey = 'krikbuzz:demo:scorecard:2';
 
 function saved(): ScorecardData | undefined {
   try {
@@ -38,6 +39,8 @@ export function useScorecard(live: LiveMatchState, wanted: boolean) {
       .then(async (response) => {
         if (!response.ok) throw new Error('Scorecard unavailable');
         const { scorecard } = await response.json() as { scorecard: ScorecardData };
+        // During a deploy the previous version may still answer.
+        if (!scorecard.innings[0].runsByOver) throw new Error('Scorecard out of date');
         setFailed(false);
         if (scorecard.seq < newest.current) return;
         newest.current = scorecard.seq;
@@ -87,7 +90,47 @@ function InningsCard({ innings }: { innings: Innings }) {
   );
 }
 
-export type MatchView = 'balls' | 'scorecard';
+function RunChart({ card }: { card: ScorecardData }) {
+  const overs = [1, 2, 3, 4, 5];
+  const most = Math.max(6, ...card.innings.flatMap(({ runsByOver }) => runsByOver.map(({ runs }) => runs)));
+  return (
+    <figure className="chart">
+      <figcaption>
+        <h2>Runs in each over</h2>
+        <ul className="legend">
+          {card.innings.map(({ team, shortName }) => <li key={team}><i data-team={shortName} />{team}</li>)}
+          <li><i data-wicket />Wicket</li>
+        </ul>
+      </figcaption>
+      <ol className="columns-by-over">
+        {overs.map((over) => (
+          <li key={over}>
+            <div className="pair">
+              {card.innings.map(({ team, shortName, runsByOver }) => {
+                const own = runsByOver.find((entry) => entry.over === over);
+                return (
+                  <div key={team} className="column">
+                    {own && (
+                      <>
+                        <span className="visually-hidden">Over {over}, {team}: {own.runs} runs, {own.wickets} wickets.</span>
+                        <span className="fallen" aria-hidden="true">{Array.from({ length: own.wickets }, (_, index) => <i key={index} data-wicket />)}</span>
+                        <b aria-hidden="true">{own.runs}</b>
+                        <div data-team={shortName} style={{ height: `${own.runs / most * 9}rem` }} />
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <span aria-hidden="true">Over {over}</span>
+          </li>
+        ))}
+      </ol>
+    </figure>
+  );
+}
+
+export type MatchView = 'balls' | 'scorecard' | 'chart';
 type Props = { live: LiveMatchState; state: ReturnType<typeof useScorecard>; view: MatchView; onView: (view: MatchView) => void };
 
 export function MatchDetails({ live, state, view, onView }: Props) {
@@ -100,11 +143,12 @@ export function MatchDetails({ live, state, view, onView }: Props) {
       <div className="segments" role="group" aria-label="Match view">
         <button type="button" aria-pressed={view === 'balls'} onClick={() => onView('balls')}>Ball by ball</button>
         <button type="button" aria-pressed={view === 'scorecard'} onClick={() => onView('scorecard')}>Scorecard</button>
+        <button type="button" aria-pressed={view === 'chart'} onClick={() => onView('chart')}>Run chart</button>
       </div>
       {view === 'balls' ? <BallFeed live={live} /> : (
         <section className="scorecard" aria-labelledby="scorecard-heading">
-          <h2 id="scorecard-heading" className="visually-hidden">Scorecard</h2>
-          {card && shown ? (
+          <h2 id="scorecard-heading" className="visually-hidden">{view === 'chart' ? 'Run chart' : 'Scorecard'}</h2>
+          {card && view === 'chart' ? <RunChart card={card} /> : card && shown ? (
             <>
               <div className="teams" role="group" aria-label="Team">
                 {card.innings.map((innings) => (

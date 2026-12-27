@@ -7,9 +7,9 @@ Krikbuzz Live is a cricket match centre you open in a browser on your phone or c
 1. Open the live app in your browser.
 2. The **Match** tab opens first. On a phone, the tabs are at the bottom of the screen. On a computer, the match stays on the left and the other tabs open beside it. You can join at any point. If a match has just finished, the next one starts within about a minute.
 3. Check the scoreboard for runs, wickets, overs, and run rate. The ball feed shows each delivery and its commentary as they arrive. Overs count legal deliveries. For example, `4.2` means four completed overs and two legal balls in the fifth.
-4. Choose **Scorecard** above the ball feed to see every batter and bowler, extras, and when each wicket fell. Pick a team to see its innings. The scorecard updates after every ball.
+4. Choose **Scorecard** above the ball feed to see every batter and bowler, extras, and when each wicket fell. Pick a team to see its innings. The scorecard updates after every ball. **Run chart** compares how many runs each team made in every over.
 5. Look for the innings recap after an innings ends. It shows three highlights from that innings.
-6. When the match ends, the scoreboard shows the winner, both totals, and a countdown to the next match. You can already predict its first over.
+6. When the match ends, the scoreboard shows the winner, both totals, the player of the match, and a countdown to the next match. You can already predict its first over.
 
 You can follow the score as a guest. If your connection drops, the app reconnects and fills in missed deliveries in order. Check the connection indicator to see when you’re back live.
 
@@ -21,7 +21,7 @@ Choose the person icon, or **Log in** on a computer. Choose **Create account** i
 
 1. Open **Predict** and check which over is open. You can also pick from the **Match** tab on a phone.
 2. Choose **0–5**, **6–10**, or **11+** runs and submit before the first delivery of that over. You get one prediction per over.
-3. Check the **Leaderboard** after the over ends. An exact pick earns **10 points**. An adjacent bucket earns **3 points**. Other picks earn **0**. For example, if the over goes for 9 runs, **6–10** earns 10 and either neighboring bucket earns 3. If an innings ends partway through an over, the runs made so far count. If the over is never bowled, your pick is void.
+3. Check the **Leaderboard** after the over ends. If the app is open, a message also tells you how your pick scored. An exact pick earns **10 points**. An adjacent bucket earns **3 points**. Other picks earn **0**. For example, if the over goes for 9 runs, **6–10** earns 10 and either neighboring bucket earns 3. If an innings ends partway through an over, the runs made so far count. If the over is never bowled, your pick is void.
 
 ## Join fan chat
 

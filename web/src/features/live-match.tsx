@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Ball, LiveMatchState, Score } from '../lib/live-feed';
 import type { ScorecardData } from './scorecard';
 
@@ -100,7 +100,10 @@ function ThisOver({ balls }: { balls: Ball[] }) {
 }
 
 // The winner's name hangs on gold plates, letter by letter, over one burst of confetti.
-function Result({ score, winner, title, firstWickets }: { score: Score; winner: string; title: string; firstWickets?: number }) {
+function Result({ score, winner, title, scorecard }: { score: Score; winner: string; title: string; scorecard?: ScorecardData }) {
+  const firstWickets = scorecard?.innings[0].wickets;
+  // The last ball can arrive before the scorecard that names the player.
+  const player = scorecard?.playerOfTheMatch;
   const teams = [
     { name: score.bowlingTeam, short: score.bowlingShortName, total: `${score.target! - 1}${firstWickets === undefined ? '' : `/${firstWickets}`}` },
     { name: score.battingTeam, short: score.battingShortName, total: `${score.runs}/${score.wickets}` },
@@ -114,11 +117,33 @@ function Result({ score, winner, title, firstWickets }: { score: Score; winner: 
         </div>
         {winner && <div className="confetti">{Array.from({ length: 28 }, (_, index) => <i key={index} style={{ '--x': `${(index - 13.5) * 0.9}rem`, '--y': `${-3 - index * 5 % 7}rem` } as CSSProperties} />)}</div>}
       </div>
+      <div className="summary">
       <dl className="totals">
         {teams.map(({ name, short, total }) => <div key={short} data-winner={short === winner}><dt>{name}</dt><dd>{total}</dd></div>)}
       </dl>
+      {player && <p className="best"><span>Player of the match</span> <strong>{player.name}</strong> <span>{player.figures}</span></p>}
+      </div>
     </>
   );
+}
+
+const moments = { four: 'Four', six: 'Six', wicket: 'Out' };
+
+// Set for a moment after a four, six or wicket arrives live, never for balls loaded or replayed on opening.
+function useMoment({ feed, connection }: LiveMatchState) {
+  const [moment, setMoment] = useState<{ ball: Ball; kind: keyof typeof moments }>();
+  const previous = useRef<number>(undefined);
+  const ball = feed?.balls.at(-1);
+  useEffect(() => {
+    const next = previous.current !== undefined && ball?.seq === previous.current + 1;
+    previous.current = connection === 'live' ? ball?.seq : undefined;
+    const kind = !ball ? undefined : ball.wicket ? 'wicket' : ball.batRuns === 6 ? 'six' : ball.batRuns === 4 ? 'four' : undefined;
+    if (!next || !ball || !kind || matchOver(ball.score)) return setMoment(undefined);
+    setMoment({ ball, kind });
+    const timer = setTimeout(() => setMoment(undefined), 1700);
+    return () => clearTimeout(timer);
+  }, [ball?.seq, connection]);
+  return moment;
 }
 
 export type BoardMode = 'full' | 'mini' | 'hidden';
@@ -126,6 +151,7 @@ export type BoardMode = 'full' | 'mini' | 'hidden';
 export function Board({ live, mode, desktop, scorecard }: { live: LiveMatchState; mode: BoardMode; desktop: boolean; scorecard?: ScorecardData }) {
   const { feed, connection } = live;
   const score = feed?.score;
+  const moment = useMoment(live);
   const status = score && describe(score);
   const title = status ? (status.need && desktop ? `${status.title} need ${status.need}` : status.title) : 'Demo match';
   return (
@@ -134,8 +160,10 @@ export function Board({ live, mode, desktop, scorecard }: { live: LiveMatchState
       <div className={mode === 'full' ? 'board-title' : 'visually-hidden'}>
         <h1 id="match-heading">{title}</h1>
         <p>{score && matchOver(score) ? breakText(live) : status?.detail ?? (connection === 'retrying' ? 'The score will appear when the connection returns.' : 'Loading the live score…')}</p>
+        {/* It covers only the team name, so the score stays readable. Screen readers hear wickets above. */}
+        {moment && mode === 'full' && <div key={moment.ball.seq} className="moment" data-kind={moment.kind} aria-hidden="true"><b>{moments[moment.kind]}</b><span>{moment.ball.batter}</span></div>}
       </div>
-      {score && mode === 'full' && status?.winner !== undefined && <Result key={score.matchNumber} score={score} winner={status.winner} title={status.title} firstWickets={scorecard?.matchNumber === score.matchNumber ? scorecard.innings[0].wickets : undefined} />}
+      {score && mode === 'full' && status?.winner !== undefined && <Result key={score.matchNumber} score={score} winner={status.winner} title={status.title} scorecard={scorecard?.matchNumber === score.matchNumber ? scorecard : undefined} />}
       {score && mode === 'full' && status?.winner === undefined && (
         <>
           <div className="plates" data-digits={`${score.runs}${score.wickets}`.length} role="img" aria-label={`${count(score.runs, 'run')} for ${count(score.wickets, 'wicket')} after ${score.overs} overs`}>

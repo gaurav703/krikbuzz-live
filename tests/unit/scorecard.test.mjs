@@ -47,6 +47,26 @@ test('the next batter is not shown when a wicket ends the innings', () => {
   assert.equal(allOut.batting.filter(({ outTo }) => outTo === null).length, 1);
 });
 
+test('runs by over include extras and split wickets by over', () => {
+  const { balls } = play([run(4), { kind: 'wide' }, run(0), wicket, run(1), run(0), run(0), run(6)]);
+  assert.deepEqual(buildScorecard(balls).innings[0].runsByOver, [{ over: 1, runs: 6, wickets: 1 }, { over: 2, runs: 6, wickets: 0 }]);
+});
+
+test('the player of the match has the most points once the match is over', () => {
+  const chase = (first, second) => {
+    const one = play(first);
+    return play(second, { number: 2, target: one.state.runs + 1, balls: one.balls });
+  };
+  const dots = Array(30).fill(run(0));
+  // Hari Raman makes 6 in a chase of 1.
+  assert.deepEqual(buildScorecard(chase(dots, [run(6)]).balls).playerOfTheMatch, { name: 'Hari Raman', team: 'CHE', figures: '6 runs from 1 ball' });
+  // Avi Joshi bowls the first over and takes 2 wickets, worth more than anyone's runs.
+  const defended = chase([run(4), ...dots.slice(1)], [wicket, wicket, ...dots.slice(2)]);
+  assert.deepEqual(buildScorecard(defended.balls).playerOfTheMatch, { name: 'Avi Joshi', team: 'MUM', figures: '2 wickets for 0 runs' });
+  assert.equal(buildScorecard(chase(dots, dots).balls).playerOfTheMatch, null, 'Nobody stood out');
+  assert.equal(buildScorecard(chase(dots, [run(0)]).balls).playerOfTheMatch, null, 'The match is still on');
+});
+
 test('batting, extras and bowling always add up to the score', () => {
   assert.equal(buildScorecard([]).innings[0].started, false);
   for (let match = 0; match < 300; match++) {
@@ -59,6 +79,7 @@ test('batting, extras and bowling always add up to the score', () => {
       const total = (rows) => rows.reduce((sum, { runs }) => sum + runs, 0);
       assert.equal(total(innings.batting) + innings.extras.total, innings.runs);
       assert.equal(total(innings.bowling), innings.runs);
+      assert.equal(total(innings.runsByOver), innings.runs);
       assert.equal(innings.bowling.reduce((sum, bowler) => sum + bowler.wickets, 0), innings.wickets);
       assert.equal(innings.batting.filter(({ outTo }) => outTo).length, innings.wickets);
       assert.equal(innings.batting.length + innings.yetToBat.length, 11);

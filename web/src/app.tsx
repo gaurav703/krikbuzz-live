@@ -3,7 +3,7 @@ import { AdminPanel } from './features/admin';
 import { Ask } from './features/ask';
 import { Chat } from './features/chat';
 import { Board, ConnectionNotice, matchOver, RunRate } from './features/live-match';
-import { Leaderboard, PredictCard, RecentPicks, usePredictions } from './features/predictions';
+import { Leaderboard, PredictCard, PredictionResult, RecentPicks, usePredictions } from './features/predictions';
 import { Recap } from './features/recap';
 import { MatchDetails, useScorecard, type MatchView } from './features/scorecard';
 import { WicketAlerts } from './features/wicket-alerts';
@@ -132,7 +132,7 @@ export function App() {
 
   const predictions = usePredictions({ live, session, onSessionExpired: expireSession });
   const [view, setView] = useState<MatchView>('balls');
-  const scorecard = useScorecard(live, matchOver(live.feed?.score) || (view === 'scorecard' && (desktop || route === 'match')));
+  const scorecard = useScorecard(live, matchOver(live.feed?.score) || (view !== 'balls' && (desktop || route === 'match')));
   const place = predictions.leaderboard?.find(({ userId }) => userId === session?.user.id);
   const status = live.connection === 'live' ? 'Live' : live.connection === 'loading' ? 'Connecting' : online ? 'Reconnecting' : 'Offline';
 
@@ -218,6 +218,7 @@ export function App() {
           </div>
         </div>
       </main>
+      <PredictionResult state={predictions} />
     </div>
   );
 }

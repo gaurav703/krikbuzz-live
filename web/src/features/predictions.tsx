@@ -41,6 +41,8 @@ export function usePredictions({ live, session, onSessionExpired }: Props) {
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [scored, setScored] = useState<Prediction>();
+  const waiting = useRef(new Set<string>());
   const picked = useRef<HTMLHeadingElement>(null);
   const focusPick = useRef(false);
   const expired = useRef(onSessionExpired);
@@ -69,7 +71,23 @@ export function usePredictions({ live, session, onSessionExpired }: Props) {
   useEffect(() => {
     setError('');
     setPredictions(undefined);
+    setScored(undefined);
+    waiting.current.clear();
   }, [token]);
+
+  // Announce only picks that were waiting while this tab was open, not older results.
+  useEffect(() => {
+    if (!predictions) return;
+    const key = ({ innings, over }: Prediction) => `${innings}:${over}`;
+    const result = predictions.find((prediction) => prediction.points !== null && !prediction.voided && waiting.current.has(key(prediction)));
+    waiting.current = new Set(predictions.filter(({ points, voided }) => points === null && !voided).map(key));
+    if (result) setScored(result);
+  }, [predictions]);
+  useEffect(() => {
+    if (!scored) return;
+    const timer = setTimeout(() => setScored(undefined), 6000);
+    return () => clearTimeout(timer);
+  }, [scored]);
 
   useEffect(() => {
     if (!token) return;
@@ -125,7 +143,7 @@ export function usePredictions({ live, session, onSessionExpired }: Props) {
   }
 
   return {
-    target, chosen, predictions, predictionsFailed, leaderboard, leaderboardFailed, pending, error, picked, connected, submit,
+    target, chosen, scored, predictions, predictionsFailed, leaderboard, leaderboardFailed, pending, error, picked, connected, submit,
     signedIn: Boolean(session),
     userId: session?.user.id,
     lock: feed && target ? lockText(feed.balls, target) : '',
@@ -167,6 +185,19 @@ export function PredictCard({ state }: { state: PredictionState }) {
       {error && <p className="error" role="alert">{error}</p>}
       {signedIn && predictionsFailed && <p className="error" role="alert">Couldn’t load your predictions. <button type="button" className="link" onClick={retry}>Retry</button></p>}
     </section>
+  );
+}
+
+export function PredictionResult({ state: { scored } }: { state: PredictionState }) {
+  return (
+    <div className="toast" role="status">
+      {scored && (
+        <p key={`${scored.innings}:${scored.over}`} data-points={scored.points}>
+          <strong>{scored.points === 10 ? 'Spot on! +10 points' : scored.points ? `Close! +${scored.points} points` : 'Not this time'}</strong>
+          <span>You picked {labelFor(scored.bucket)} runs for over {scored.over}.</span>
+        </p>
+      )}
+    </div>
   );
 }
 

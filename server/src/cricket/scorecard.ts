@@ -1,5 +1,6 @@
 import { ballsPerOver, teamFor } from './rules.ts';
 import type { Ball } from './simulator.ts';
+import { count } from './stats.ts';
 
 const oversText = (legalBalls: number) => `${Math.floor(legalBalls / ballsPerOver)}.${legalBalls % ballsPerOver}`;
 const sum = (balls: Ball[], value: (ball: Ball) => number) => balls.reduce((total, ball) => total + value(ball), 0);
@@ -39,17 +40,39 @@ function inningsCard(number: number, balls: Ball[]) {
       wides: sum(balls, (ball) => ball.extraType === 'wide' ? ball.extras : 0),
       noBalls: sum(balls, (ball) => ball.extraType === 'no-ball' ? ball.extras : 0),
     },
+    runsByOver: [...new Set(balls.map((ball) => ball.over))].map((over) => {
+      const own = balls.filter((ball) => ball.over === over);
+      return { over, runs: sum(own, (ball) => ball.batRuns + ball.extras), wickets: own.filter((ball) => ball.wicket).length };
+    }),
     batting, yetToBat: team.players.slice(batted), bowling,
     fallOfWickets: wickets.map((ball) => ({ name: ball.batter, runs: ball.score.runs, wickets: ball.score.wickets, overs: ball.score.overs })),
   };
 }
 
+type InningsCard = ReturnType<typeof inningsCard>;
+
+// One point per run and 20 per wicket. A tie goes to the winning team, then to the batting order.
+function playerOfTheMatch([first, second]: InningsCard[]) {
+  if (!second.completed) return null;
+  const players = [[first, second], [second, first]].flatMap(([own, other]) => [...own.batting, ...own.yetToBat.map((name) => ({ name, runs: 0, balls: 0 }))].map(({ name, runs, balls }) => {
+    const bowled = other.bowling.find((bowler) => bowler.name === name);
+    const parts = [];
+    if (runs) parts.push(`${count(runs, 'run')} from ${count(balls, 'ball')}`);
+    if (bowled?.wickets) parts.push(`${count(bowled.wickets, 'wicket')} for ${count(bowled.runs, 'run')}`);
+    return { name, team: own.shortName, figures: parts.join(', '), points: runs + 20 * (bowled?.wickets ?? 0), won: own.runs > other.runs };
+  }));
+  const best = players.reduce((top, player) => player.points > top.points || (player.points === top.points && player.won && !top.won) ? player : top);
+  return best.points ? { name: best.name, team: best.team, figures: best.figures } : null;
+}
+
 // `matchBalls` holds every stored ball of the current match in order.
 export function buildScorecard(matchBalls: Ball[]) {
   const first = matchBalls[0]?.innings ?? 1;
+  const innings = [first, first + 1].map((number) => inningsCard(number, matchBalls.filter((ball) => ball.innings === number)));
   return {
     seq: matchBalls.at(-1)?.seq ?? 0,
     matchNumber: Math.ceil(first / 2),
-    innings: [first, first + 1].map((number) => inningsCard(number, matchBalls.filter((ball) => ball.innings === number))),
+    innings,
+    playerOfTheMatch: playerOfTheMatch(innings),
   };
 }

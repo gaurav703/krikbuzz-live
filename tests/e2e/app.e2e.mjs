@@ -345,6 +345,7 @@ test('a finished match shows the winner, both totals and a countdown', { timeout
     const { scorecard } = await response.json();
     scorecard.matchNumber = 1;
     scorecard.innings[0].wickets = 6;
+    scorecard.playerOfTheMatch = { name: 'Vikram Iyer', team: 'CHE', figures: '28 runs from 14 balls, 2 wickets for 9 runs' };
     await route.fulfill({ response, json: { scorecard } });
   });
   await page.route('**/api/matches/demo/balls**', (route) => route.fulfill({ json: { balls: [] } }));
@@ -366,6 +367,7 @@ test('a finished match shows the winner, both totals and a countdown', { timeout
     await page.getByText('Next match starts in 0:45').waitFor();
     assert.equal((await page.locator('.result b').allInnerTexts()).join(''), letters);
     await page.locator('.totals').getByText('44/6').waitFor();
+    await page.locator('.best').getByText('Vikram Iyer').waitFor();
     assert.deepEqual(await page.locator('.totals dd').allInnerTexts(), ['44/6', `${end.runs}/${end.wickets}`]);
     assert.equal(await page.locator('.confetti').count(), letters === 'TIE' ? 0 : 1);
     if (letters === 'CHE') {
@@ -442,6 +444,95 @@ test('the scorecard follows the match, fits every screen and opens offline', { t
   await offline.getByRole('button', { name: 'Scorecard', exact: true }).click();
   await offline.locator('.card').first().waitFor();
   assert.deepEqual(errors, []);
+});
+
+test('fours, sixes and wickets get a moment on the board', { timeout: 60000 }, async (t) => {
+  const { page, errors } = await open(t, { reducedMotion: 'no-preference' });
+  let socket;
+  await page.routeWebSocket(/\/ws\?/, (opened) => { socket = opened; });
+  const score = { innings: 1, matchNumber: 1, inningsInMatch: 1, battingTeam: 'Mumbai Meteors', battingShortName: 'MUM', bowlingTeam: 'Chennai Strikers', bowlingShortName: 'CHE', runs: 12, wickets: 1, legalBalls: 3, overs: '0.3', maxOvers: 5, runRate: 24, target: null, completed: false };
+  await page.route('**/api/matches', (route) => route.fulfill({ json: { matches: [{ id: 'demo', latestSeq: 0, score }] } }));
+  await page.route('**/api/matches/demo/balls**', (route) => route.fulfill({ json: { balls: [] } }));
+  await page.goto(base);
+  await page.locator('.plates').waitFor();
+  while (!socket) await page.waitForTimeout(50);
+  let seq = 0;
+  const bowl = (change) => socket.send(JSON.stringify({ type: 'ball', seq: ++seq, innings: 1, over: 1, batter: 'Dev Shah', bowler: 'Ashwin Mani', batRuns: 0, extras: 0, extraType: null, legal: true, wicket: false, score, ...change }));
+  const moment = page.locator('.moment');
+  bowl({ batRuns: 6 });
+  await live(page);
+  await page.waitForTimeout(300);
+  assert.equal(await moment.count(), 0, 'The first ball a page sees is not news');
+  for (const [change, word, kind] of [[{ batRuns: 4 }, 'Four', 'four'], [{ batRuns: 6 }, 'Six', 'six'], [{ wicket: true }, 'Out', 'wicket']]) {
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      bowl(change);
+      await moment.getByText(word).waitFor();
+      assert.equal(await moment.getAttribute('data-kind'), kind);
+      await page.waitForTimeout(600);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const [band, plates] = [await moment.boundingBox(), await page.locator('.plates').boundingBox()];
+      assert.ok(width === 390 ? band.y + band.height <= plates.y + 1 : band.x + band.width <= plates.x + 1, 'The moment covers the score');
+      await page.screenshot({ path: fileURLToPath(new URL(`moment-${kind}-${width}.png`, screenshots)) });
+      await moment.waitFor({ state: 'detached' });
+    }
+  }
+  bowl({ batRuns: 1 });
+  await page.waitForTimeout(300);
+  assert.equal(await moment.count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('a fan hears how a waiting prediction scored', { timeout: 60000 }, async (t) => {
+  const { page, errors } = await open(t);
+  let socket;
+  let points = null;
+  await page.routeWebSocket(/\/ws\?/, (opened) => { opened.connectToServer(); socket = opened; });
+  const older = { innings: 1, over: 1, bucket: '0-5', points: 3, voided: false };
+  await page.route('**/api/matches/demo/predictions', (route) => route.fulfill({ json: { predictions: [{ innings: 1, over: 2, bucket: '6-10', points, voided: false }, older] } }));
+  await signUp(page);
+  await page.getByText('Your picks').waitFor();
+  await page.waitForTimeout(500);
+  const toast = page.locator('.toast p');
+  assert.equal(await toast.count(), 0, 'Old results are not announced');
+  points = 10;
+  socket.send(JSON.stringify({ type: 'leaderboard', innings: 1, over: 2, leaderboard: [] }));
+  await toast.getByText('Spot on! +10 points').waitFor();
+  await page.waitForTimeout(500);
+  await audit(page, 'prediction result');
+  await page.screenshot({ path: fileURLToPath(new URL('toast-390.png', screenshots)) });
+  await toast.waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+});
+
+test('the run chart fits every screen and matches the scorecard', { timeout: 90000 }, async (t) => {
+  const { page, errors } = await open(t);
+  let runs;
+  page.on('response', async (response) => { if (response.url().endsWith('/scorecard')) runs = (await response.json()).scorecard.innings.flatMap(({ runsByOver }) => runsByOver.map((over) => over.runs)); });
+  await page.goto(base);
+  await live(page);
+  await page.getByRole('button', { name: 'Run chart', exact: true }).click();
+  await page.locator('.chart').waitFor();
+  await page.waitForTimeout(500);
+  const shown = (await page.locator('.column b').allInnerTexts()).map(Number);
+  assert.deepEqual([...shown].sort(), [...runs].sort());
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Horizontal scroll at ${width}px`);
+    if (width === 390 || width === 1280) await audit(page, `run chart at ${width}px`);
+    await page.screenshot({ path: fileURLToPath(new URL(`chart-${width}.png`, screenshots)), fullPage: true });
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('shared links have a title and a picture', { timeout: 15000 }, async () => {
+  const html = await (await fetch(base)).text();
+  const image = html.match(/property="og:image" content="([^"]+)"/)[1];
+  assert.match(html, /property="og:title" content="Krikbuzz Live/);
+  const picture = await fetch(new URL(new URL(image).pathname, base));
+  assert.equal(picture.status, 200);
+  assert.equal(picture.headers.get('content-type'), 'image/png');
 });
 
 test('a scorecard that fails to load can be retried', { timeout: 60000 }, async (t) => {
