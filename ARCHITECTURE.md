@@ -41,7 +41,7 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 
 ## Web interface
 
-The app is one page. The address hash picks the screen (`#match`, `#predict`, `#chat`, `#ask`, `#admin`, `#login`, `#signup`, `#account`, `#alerts`), so links, reloads and the Back button work without a router. Admins get `#admin` in place of `#predict`. Below 1024 px each screen fills the page, with tabs at the bottom and the score at the top. On wider screens the match stays visible and the other screens open in a side panel. The match, chat, questions and alerts stay mounted when hidden, so changing tabs keeps drafts, answers and subscriptions. Fonts come from Google Fonts and load without blocking the page. System fonts are used until then, and offline.
+The app is one page. The address hash picks the screen (`#match`, `#predict`, `#chat`, `#ask`, `#admin`, `#login`, `#signup`, `#account`, `#alerts`), so links, reloads and the Back button work without a router. Admins get `#admin` in place of `#predict`. Below 1024 px each screen fills the page, with tabs at the bottom and the score at the top. On wider screens the match stays visible and the other screens open in a side panel. The match, chat, questions and alerts stay mounted when hidden, so changing tabs keeps drafts, answers and subscriptions. An empty scoreboard in `index.html` shows until the script loads. An unknown page address redirects to `/`. Fonts come from Google Fonts and load without blocking the page. System fonts are used until then, and offline.
 
 **Scorecard.** `GET /api/matches/:id/scorecard` builds both innings of the current match from the stored balls in `server/src/cricket/scorecard.ts`. Nothing extra is stored, so it can’t disagree with the score. The browser reloads it after each ball only while the scorecard is open, or once a match is over to complete the winner screen. It keeps the last copy in local storage for offline use. The run chart and player of the match come from the same response. Player points are one per run and 20 per wicket, calculated in code.
 
@@ -86,5 +86,5 @@ The WebSocket handshake returns an `X-Replica` header, which `npm run test:repli
 
 - The leaderboard is calculated from all predictions for the match after each settled over. If that becomes slow, store running totals per fan.
 
-- The web app keeps its Bearer session in browser session storage for tab reloads. Keep scripts and dependencies tightly controlled so they cannot read user sessions through injected JavaScript.
+- A fan’s Bearer session is kept in local storage, so it survives closing the tab and lasts up to seven days. On a shared computer a fan needs to sign out. An admin’s session stays in session storage and ends with the tab. Keep scripts and dependencies tightly controlled so they cannot read user sessions through injected JavaScript.
 - The automatic simulator and admin simulation endpoint run now. See [the project plan](PROJECT_PLAN.md) for that event flow and the exact API contract.

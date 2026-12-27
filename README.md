@@ -114,6 +114,7 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Match ending: winner screen, one-minute break and **Start match now** | Tested locally with two processes and in Chrome. The winner screen, countdown and automatic restart checked on the live app. |
 | Full scorecard: batting, bowling, extras and fall of wickets | Tested locally and checked on the live app |
 | Four, six and wicket moments, run chart, player of the match, prediction result message and link preview | Tested locally in Chrome. All except the prediction message checked on the live app. |
+| Smoother sign-up, sign-in, sideways phone layout, loading and waiting states | Tested locally in Chrome |
 | Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps and event sharing between two Railway replicas checked on the live app. A redeploy handed the live match to new replicas with no missed balls; a sudden crash was tested locally. |
 | Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. All three checked on the live app. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
@@ -135,4 +136,5 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Claude Code designed, built and tested the winner screen and the break between matches.
 - Claude Code designed, built and tested the full scorecard.
 - Claude Code designed, built and tested the boundary and wicket moments, run chart, player of the match, prediction result message and link preview.
+- Claude Code reviewed the app as a guest, fan and admin, then fixed and tested ten usability problems.
 - At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction to wickets, fours and sixes, and choose which stored stat answers a question.

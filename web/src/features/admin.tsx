@@ -142,6 +142,8 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
               </button>
             ))}
           </div>
+          {/* Keeps its height, so the button below never moves under a finger. */}
+          <div className="last-ball">
           {error && <p className="error" role="alert">{error}</p>}
           <div role="status" hidden={Boolean(error)}>
             {bowled ? (
@@ -154,6 +156,7 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
                 <span className="after">{bowled.ball.score.runs}/{bowled.ball.score.wickets}</span>
               </div>
             ) : <p className="muted">Every fan sees it at once, and it can’t be undone.</p>}
+          </div>
           </div>
           <button type="button" className="button" aria-disabled={pending} onClick={bowl}>{outcomes.find(({ value }) => value === choice)?.action ?? 'Bowl a random ball'}</button>
         </section>

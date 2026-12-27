@@ -6,7 +6,7 @@ import { legalBallsInOver } from './live-match';
 const buckets = [{ value: '0-5', label: '0–5' }, { value: '6-10', label: '6–10' }, { value: '11+', label: '11+' }];
 const labelFor = (bucket: string) => buckets.find(({ value }) => value === bucket)?.label ?? bucket;
 
-type Session = { token: string; user: { id: string } };
+type Session = { token: string; user: { id: string; role: 'fan' | 'admin' } };
 type Prediction = { innings: number; over: number; bucket: string; points: number | null; voided: boolean };
 type Props = { live: LiveMatchState; session: Session | null; onSessionExpired: () => void };
 
@@ -41,6 +41,9 @@ export function usePredictions({ live, session, onSessionExpired }: Props) {
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  // A guest's pick, kept while they sign up or log in.
+  const held = useRef<{ innings: number; over: number; bucket: string }>(undefined);
+  const [suggestion, setSuggestion] = useState<{ over: number; bucket: string }>();
   const [scored, setScored] = useState<Prediction>();
   const waiting = useRef(new Set<string>());
   const picked = useRef<HTMLHeadingElement>(null);
@@ -72,6 +75,7 @@ export function usePredictions({ live, session, onSessionExpired }: Props) {
     setError('');
     setPredictions(undefined);
     setScored(undefined);
+    setSuggestion(undefined);
     waiting.current.clear();
   }, [token]);
 
@@ -133,6 +137,7 @@ export function usePredictions({ live, session, onSessionExpired }: Props) {
       // Reload in both cases so a duplicate shows the pick that was stored.
       setReload((count) => count + 1);
       focusPick.current = response.ok;
+      if (response.ok) setSuggestion(undefined);
       if (response.ok) setPredictions((current) => [result.prediction, ...(current ?? [])]);
     } catch {
       setError('Could not confirm your prediction. Try again in a moment.');
@@ -142,7 +147,18 @@ export function usePredictions({ live, session, onSessionExpired }: Props) {
     }
   }
 
+  useEffect(() => {
+    const pick = held.current;
+    if (!token || !pick || !target) return;
+    held.current = undefined;
+    if (session?.user.role === 'admin') return;
+    if (pick.innings === target.innings && pick.over === target.over) void submit(pick.bucket);
+    else setSuggestion(pick);
+  }, [token, Boolean(target)]);
+
   return {
+    suggestion: chosen ? undefined : suggestion,
+    hold: (bucket: string) => { if (target) held.current = { innings: target.innings, over: target.over, bucket }; },
     target, chosen, scored, predictions, predictionsFailed, leaderboard, leaderboardFailed, pending, error, picked, connected, submit,
     signedIn: Boolean(session),
     userId: session?.user.id,
@@ -152,7 +168,7 @@ export function usePredictions({ live, session, onSessionExpired }: Props) {
 }
 
 export function PredictCard({ state }: { state: PredictionState }) {
-  const { target, chosen, predictions, predictionsFailed, pending, error, picked, connected, submit, signedIn, lock, retry } = state;
+  const { target, chosen, predictions, predictionsFailed, pending, error, picked, connected, submit, signedIn, lock, retry, hold, suggestion } = state;
   if (!target) return <section className="predict"><h2>Predict the next over</h2><p className="muted">Waiting for the live match…</p></section>;
   return (
     <section className="predict" aria-labelledby="predict-heading">
@@ -161,6 +177,7 @@ export function PredictCard({ state }: { state: PredictionState }) {
         <h2 id="predict-heading" ref={picked} tabIndex={-1}>{chosen ? `You picked ${labelFor(chosen.bucket)} runs` : `Runs in over ${target.over}?`}</h2>
         <span className="lock"><Icon name="lock" size={18} />{lock}</span>
       </header>
+      {suggestion && <p className="tip" role="status">Over {suggestion.over} started while you signed in. Tap {labelFor(suggestion.bucket)} again to pick it for over {target.over}.</p>}
       {chosen ? (
         <ul className="buckets">
           {buckets.map(({ value, label }) => <li key={value} className="bucket" data-state={value === chosen.bucket ? 'picked' : 'missed'}><b>{label}</b><span> runs</span></li>)}
@@ -168,12 +185,12 @@ export function PredictCard({ state }: { state: PredictionState }) {
       ) : signedIn ? (
         <div className="buckets" role="group" aria-label={`Runs in over ${target.over}`} aria-describedby="bucket-help">
           {buckets.map(({ value, label }) => (
-            <button key={value} type="button" className="bucket" aria-disabled={pending} disabled={!connected || (!predictions && !predictionsFailed)} onClick={() => submit(value)}><b>{label}</b><span> runs</span></button>
+            <button key={value} type="button" className="bucket" data-state={suggestion?.bucket === value ? 'suggested' : undefined} aria-disabled={pending} disabled={!connected || (!predictions && !predictionsFailed)} onClick={() => submit(value)}><b>{label}</b><span> runs</span></button>
           ))}
         </div>
       ) : (
         <div className="buckets">
-          {buckets.map(({ value, label }) => <a key={value} className="bucket" href="#signup"><b>{label}</b><span> runs<i className="visually-hidden">, create an account to pick</i></span></a>)}
+          {buckets.map(({ value, label }) => <a key={value} className="bucket" href="#signup" onClick={() => hold(value)}><b>{label}</b><span> runs<i className="visually-hidden">, create an account to pick</i></span></a>)}
         </div>
       )}
       <p className="muted" id="bucket-help">

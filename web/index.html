@@ -23,9 +23,19 @@
     <!-- Loads without blocking, so a slow font server never delays the score. -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;500;600;700;800&family=Sofia+Sans+Extra+Condensed:wght@700;800&display=swap" media="print" onload="this.media='all'" />
     <title>Krikbuzz Live</title>
+    <!-- The empty scoreboard shows until the app loads. Sizes match styles.css. -->
+    <style>
+      #boot { min-height: 22rem; padding: 1.05rem max(1.125rem, calc(50% - 19rem)); background: #12372a; color: #f3f7f2; font: 800 1.25rem/1.45 'Sofia Sans', system-ui, sans-serif; letter-spacing: -.02em; }
+      .blank-plates { display: flex; gap: 1.125rem; }
+      #boot .blank-plates { margin-top: 7rem; }
+      .blank-plates i { width: 3.5rem; height: 5.6rem; border-radius: .25rem; background: #0a231a; }
+      .blank-plates i:last-child { width: 7rem; }
+      body { margin: 0; background: #e8eeeb; }
+      @media (min-width: 1024px) { #boot { min-height: 17.75rem; padding-inline: 3rem; } #boot .blank-plates { margin: 5rem 0 0 34%; } .blank-plates i { height: 7.4rem; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot">Krikbuzz Live<div class="blank-plates"><i></i><i></i><i></i></div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

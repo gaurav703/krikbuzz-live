@@ -14,9 +14,27 @@ import { goTo, useDesktop, useRoute, type Route } from './lib/route';
 type Session = { token: string; user: { id: string; name: string; role: 'fan' | 'admin' } };
 const storageKey = 'krikbuzz-session';
 
+// Fans stay signed in on this browser for up to seven days. An admin session ends with its tab.
 function readSession(): Session | null {
-  const value = sessionStorage.getItem(storageKey);
-  try { return value ? JSON.parse(value) : null; } catch { return null; }
+  try { return JSON.parse(sessionStorage.getItem(storageKey) ?? localStorage.getItem(storageKey) ?? 'null'); } catch { return null; }
+}
+const saveSession = (session: Session) => (session.user.role === 'admin' ? sessionStorage : localStorage).setItem(storageKey, JSON.stringify(session));
+function forgetSession({ token }: Session) {
+  for (const storage of [sessionStorage, localStorage]) if (storage.getItem(storageKey)?.includes(token)) storage.removeItem(storageKey);
+}
+
+function PasswordField({ signup }: { signup: boolean }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div>
+      <label id="password-label" htmlFor="password">Password</label>
+      <div className="password">
+        <input id="password" name="password" type={shown ? 'text' : 'password'} minLength={12} autoComplete={signup ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false} aria-describedby={signup ? 'password-help' : undefined} required />
+        <button type="button" className="link" aria-describedby="password-label" onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
+      </div>
+      {signup && <p className="muted" id="password-help">At least 12 characters</p>}
+    </div>
+  );
 }
 
 function watchNetwork(changed: () => void) {
@@ -90,7 +108,7 @@ export function App() {
       const signedIn = { token: result.token, user: result.user };
       if (lastUser.current && lastUser.current !== signedIn.user.id) setVisitor((count) => count + 1);
       lastUser.current = signedIn.user.id;
-      sessionStorage.setItem(storageKey, JSON.stringify(signedIn));
+      saveSession(signedIn);
       setSession(signedIn);
       focusScreen.current = true;
       const first = signedIn.user.role === 'admin' ? 'admin' : 'predict';
@@ -102,8 +120,21 @@ export function App() {
     }
   }
 
+  // Signing in or out in one tab changes the others too.
+  useEffect(() => {
+    function changed(event: StorageEvent) {
+      if (event.key !== storageKey && event.key !== null) return;
+      const next = readSession();
+      setSession(next);
+      if (lastUser.current && lastUser.current !== next?.user.id) setVisitor((count) => count + 1);
+      lastUser.current = next?.user.id ?? lastUser.current;
+    }
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, []);
+
   function expireSession() {
-    sessionStorage.removeItem(storageKey);
+    if (session) forgetSession(session);
     setSession(null);
     expired.current = true;
     goTo('login');
@@ -119,7 +150,7 @@ export function App() {
         headers: { Authorization: `Bearer ${session.token}` },
       });
       if (!response.ok) throw new Error('Sign out failed');
-      sessionStorage.removeItem(storageKey);
+      forgetSession(session);
       focusScreen.current = true;
       setVisitor((count) => count + 1);
       setSession(null);
@@ -188,11 +219,7 @@ export function App() {
                   {mode === 'signup' && <p className="muted">Predict overs, climb the leaderboard and join the chat.</p>}
                   {mode === 'signup' && <div><label htmlFor="name">Name</label><input id="name" name="name" autoComplete="name" maxLength={80} aria-describedby="name-help" required /><p className="muted" id="name-help">Shown on the leaderboard and in chat</p></div>}
                   <div><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>
-                  <div>
-                    <label htmlFor="password">Password</label>
-                    <input id="password" name="password" type="password" minLength={12} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} aria-describedby={mode === 'signup' ? 'password-help' : undefined} required />
-                    {mode === 'signup' && <p className="muted" id="password-help">At least 12 characters</p>}
-                  </div>
+                  <PasswordField signup={mode === 'signup'} />
                   {error && <p className="error" role="alert">{error}</p>}
                   <button type="submit" className="button" disabled={pending}>{pending ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Log in'}</button>
                   <p className="switch-form">{mode === 'signup' ? 'Already have an account?' : 'New here?'} <a href={mode === 'signup' ? '#login' : '#signup'}>{mode === 'signup' ? 'Log in' : 'Create account'}</a></p>

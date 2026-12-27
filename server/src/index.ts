@@ -52,6 +52,11 @@ app.use('/api', pushRoutes(pool, push.publicKey));
 app.use('/api/matches', matchRoutes(pool, publish, bus.broadcast, bus.noteVisit), predictionRoutes(pool), chatRoutes(pool, ai, bus.broadcast), askRoutes(pool, ai));
 app.use('/api', (_request, response) => response.status(404).json({ error: 'API route not found.' }));
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))));
+// A mistyped page address opens the match. Missing files still get a 404.
+app.get('/*path', (request, response, next) => {
+  if (request.accepts(['html', 'json']) === 'html' && !request.path.includes('.')) response.redirect('/');
+  else next();
+});
 
 const handleError: ErrorRequestHandler = (error, _request, response, _next) => {
   if (error.type === 'entity.parse.failed') {

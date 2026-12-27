@@ -15,12 +15,12 @@ You can follow the score as a guest. If your connection drops, the app reconnect
 
 ## Sign up or log in
 
-Choose the person icon, or **Log in** on a computer. Choose **Create account** if you’re new, and enter your name, email, and a password of at least 12 characters. Otherwise, log in with your email and password. Sign in before making predictions or posting in fan chat.
+Choose the person icon, or **Log in** on a computer. Choose **Create account** if you’re new, and enter your name, email, and a password of at least 12 characters. Otherwise, log in with your email and password. You stay signed in on that browser for up to seven days, so sign out if you share the computer. Sign in before making predictions or posting in fan chat.
 
 ## Predict the next over
 
 1. Open **Predict** and check which over is open. You can also pick from the **Match** tab on a phone.
-2. Choose **0–5**, **6–10**, or **11+** runs and submit before the first delivery of that over. You get one prediction per over.
+2. Choose **0–5**, **6–10**, or **11+** runs and submit before the first delivery of that over. You get one prediction per over. If you pick before signing in, the app saves your pick when you finish. If that over has already started, it highlights your choice for the next open over.
 3. Check the **Leaderboard** after the over ends. If the app is open, a message also tells you how your pick scored. An exact pick earns **10 points**. An adjacent bucket earns **3 points**. Other picks earn **0**. For example, if the over goes for 9 runs, **6–10** earns 10 and either neighboring bucket earns 3. If an innings ends partway through an over, the runs made so far count. If the over is never bowled, your pick is void.
 
 ## Join fan chat

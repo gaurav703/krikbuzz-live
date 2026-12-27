@@ -38,8 +38,12 @@ export function authRoutes(pool: Pool) {
     const email = normalizeEmail(request.body?.email);
     const name = typeof request.body?.name === 'string' ? request.body.name.trim() : '';
     const password: unknown = request.body?.password;
-    if (!email || !name || name.length > 80 || !validPassword(password)) {
-      response.status(400).json({ error: 'Enter a valid email, a name up to 80 characters, and a password of at least 12 characters and at most 256 bytes.' });
+    const problem = !name ? 'Enter your name.'
+      : name.length > 80 ? 'Use a name of up to 80 characters.'
+      : !email ? 'Enter a valid email.'
+      : !validPassword(password) ? 'Use a password of at least 12 characters and at most 256 bytes.' : null;
+    if (problem || !email || !validPassword(password)) {
+      response.status(400).json({ error: problem });
       return;
     }
 

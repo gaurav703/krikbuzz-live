@@ -42,7 +42,7 @@ type Settlement = { innings: number; over: number; leaderboard: LeaderboardEntry
 export type Recap = { innings: number; score: Score; highlights: string[] };
 export type MatchControl = { mode: 'automatic' | 'manual'; intervalSeconds: number };
 // `nextMatchIn` is set after a finished match: seconds to the next one, or null when it waits for the admin.
-export type LiveMatchState = { nextMatchIn?: number | null; control?: MatchControl; feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; recap?: Recap; retryNow: () => void };
+export type LiveMatchState = { waiting: boolean; nextMatchIn?: number | null; control?: MatchControl; feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; recap?: Recap; retryNow: () => void };
 const historySize = 18;
 
 // Replaying a long absence ball by ball is slow, so older snapshots reload the recent score.
@@ -75,6 +75,8 @@ export function useLiveMatch(): LiveMatchState {
   const [recap, setRecap] = useState<Recap>();
   const [settlement, setSettlement] = useState<Settlement>();
   const [control, setControl] = useState<MatchControl>();
+  // True when the match is quiet, such as while an admin decides the next ball.
+  const [waiting, setWaiting] = useState(false);
   const [nextMatchIn, setNextMatchIn] = useState<number | null>();
 
   const reconnect = useRef(() => {});
@@ -88,6 +90,7 @@ export function useLiveMatch(): LiveMatchState {
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout>;
     let attempts = 0;
+    let lastBallAt = Date.now();
     // Commentary can arrive just before a replayed ball, so keep it by sequence.
     const commentary = new Map<number, string>();
     if (snapshot) setFeed(snapshot);
@@ -194,9 +197,12 @@ export function useLiveMatch(): LiveMatchState {
             if (message.type === 'heartbeat') {
               if (message.latestSeq !== cursor) throw new Error('Gap in match history');
               setNextMatchIn(message.nextMatchIn);
+              setWaiting(Date.now() - lastBallAt > 5000);
             } else if (message.type === 'ball') {
               apply([message]);
               setNextMatchIn(undefined);
+              setWaiting(false);
+              lastBallAt = Date.now();
             }
             else return;
             attempts = 0;
@@ -240,5 +246,5 @@ export function useLiveMatch(): LiveMatchState {
     };
   }, []);
 
-  return { feed, control, nextMatchIn, connection, settlement, chat, recap, retryNow: () => reconnect.current() };
+  return { feed, waiting: waiting && connection === 'live', control, nextMatchIn, connection, settlement, chat, recap, retryNow: () => reconnect.current() };
 }

@@ -83,14 +83,14 @@ function Plate({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ThisOver({ balls }: { balls: Ball[] }) {
+function ThisOver({ balls, waiting }: { balls: Ball[]; waiting: boolean }) {
   const last = balls.at(-1);
   if (!last) return null;
   const over = balls.filter((ball) => ball.innings === last.innings && ball.over === last.over);
   const left = Math.max(0, 6 - over.filter(isLegal).length);
   return (
-    <div className="this-over">
-      <p>Over {last.over}, {last.bowler} bowling</p>
+    <div className="this-over" data-waiting={waiting}>
+      <p>{waiting ? 'Waiting for the next ball' : `Over ${last.over}, ${last.bowler} bowling`}</p>
       <div className="balls" role="img" aria-label={`This over: ${over.map(ballText).join(', ')}`}>
         {over.map((ball) => <BallMarker key={ball.seq} ball={ball} />)}
         {Array.from({ length: left }, (_, index) => <span key={index} className="ball" data-kind="empty" />)}
@@ -163,6 +163,7 @@ export function Board({ live, mode, desktop, scorecard }: { live: LiveMatchState
         {/* It covers only the team name, so the score stays readable. Screen readers hear wickets above. */}
         {moment && mode === 'full' && <div key={moment.ball.seq} className="moment" data-kind={moment.kind} aria-hidden="true"><b>{moments[moment.kind]}</b><span>{moment.ball.batter}</span></div>}
       </div>
+      {!score && mode === 'full' && <div className="blank-plates" aria-hidden="true"><i /><i /><i /></div>}
       {score && mode === 'full' && status?.winner !== undefined && <Result key={score.matchNumber} score={score} winner={status.winner} title={status.title} scorecard={scorecard?.matchNumber === score.matchNumber ? scorecard : undefined} />}
       {score && mode === 'full' && status?.winner === undefined && (
         <>
@@ -172,7 +173,7 @@ export function Board({ live, mode, desktop, scorecard }: { live: LiveMatchState
             <Plate label="Overs" value={score.overs} />
           </div>
           {status?.need && !desktop && <p className="need">Need {status.need}</p>}
-          <ThisOver balls={feed.balls} />
+          <ThisOver balls={feed.balls} waiting={live.waiting} />
         </>
       )}
       {score && mode === 'mini' && (

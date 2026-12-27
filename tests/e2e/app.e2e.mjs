@@ -179,6 +179,11 @@ test('an admin runs the match while a fan watches', { skip: (!adminEmail || !adm
     }
     await page.setViewportSize({ width: 390, height: 844 });
   }
+  const other = await page.context().newPage();
+  await other.goto(base);
+  await live(other);
+  await other.getByRole('link', { name: 'Log in', exact: true }).waitFor();
+  await other.close();
   const five = page.getByRole('button', { name: '5 sec', exact: true });
   await five.click();
   await page.getByText('An over takes about 30 seconds.').waitFor();
@@ -200,8 +205,11 @@ test('an admin runs the match while a fan watches', { skip: (!adminEmail || !adm
   await page.getByRole('button', { name: 'Six', exact: true }).click();
   await page.waitForTimeout(500);
   assert.equal(await newest(), paused);
+  const spot = async () => Math.round((await page.locator('.last-ball + .button').boundingBox()).y + await page.evaluate(() => scrollY));
+  const before = await spot();
   await page.getByRole('button', { name: 'Bowl a six' }).click();
   await page.locator('.bowled').getByText('Six').waitFor();
+  assert.ok(Math.abs(await spot() - before) <= 1, 'The bowl button moved after a ball');
   await fan.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) === seq, paused + 1);
   assert.equal(await fan.locator('.delivery-list strong').first().innerText(), 'Six');
   const button = page.getByRole('button', { name: 'Bowl a random ball' });
@@ -481,6 +489,131 @@ test('fours, sixes and wickets get a moment on the board', { timeout: 60000 }, a
   await page.waitForTimeout(300);
   assert.equal(await moment.count(), 0);
   assert.deepEqual(errors, []);
+});
+
+async function lastBall() {
+  const { matches: [{ latestSeq }] } = await (await fetch(`${base}/api/matches`)).json();
+  return (await (await fetch(`${base}/api/matches/demo/balls?since=${latestSeq - 1}`)).json()).balls[0];
+}
+
+test('a guest keeps their pick through sign-up', { timeout: 120000 }, async (t) => {
+  for (const late of [false, true]) {
+    const { page, errors } = await open(t);
+    await page.goto(base);
+    await live(page);
+    // Pick early in an over, so a quick sign-up finishes before it closes.
+    await page.locator('.match-body .lock').getByText(/Locks in [456] balls/).waitFor(nextBalls);
+    await page.locator('.match-body a.bucket').nth(1).click();
+    await page.getByRole('heading', { name: 'Create your account' }).waitFor();
+    if (late) {
+      const { innings, over } = await lastBall();
+      for (let ball = await lastBall(); ball.innings === innings && ball.over === over; ball = await lastBall()) await page.waitForTimeout(250);
+      await page.waitForTimeout(500);
+    }
+    await page.getByLabel('Name').fill('Browser check');
+    await page.getByLabel('Email').fill(`e2e-${randomUUID()}@example.test`);
+    await page.getByLabel('Password').fill(randomUUID());
+    await page.keyboard.press('Enter');
+    if (late) {
+      await page.locator('.tip').getByText(/started while you signed in. Tap 6–10 again/).waitFor();
+      await audit(page, 'missed pick');
+      await page.screenshot({ path: fileURLToPath(new URL('missed-pick-390.png', screenshots)) });
+      await page.locator('[data-state="suggested"]').click();
+    }
+    await page.getByText('You picked 6–10 runs').waitFor();
+    assert.equal(await page.locator('.tip').count(), 0);
+    assert.deepEqual(errors, []);
+  }
+});
+
+test('fans stay signed in across tabs until they sign out', { timeout: 30000 }, async (t) => {
+  const { context, page } = await open(t);
+  await signUp(page);
+  const second = await context.newPage();
+  await second.goto(`${base}/#account`);
+  await second.getByRole('heading', { name: 'Browser check' }).waitFor();
+  await page.close();
+  const third = await context.newPage();
+  await third.goto(base);
+  await third.getByRole('link', { name: 'Account', exact: true }).waitFor();
+  await third.goto(`${base}/#account`);
+  await third.getByRole('button', { name: 'Sign out' }).click();
+  await second.getByRole('heading', { name: 'Log in' }).waitFor();
+  assert.equal(await second.evaluate(() => localStorage.getItem('krikbuzz-session')), null);
+});
+
+test('the sign-up form shows the password and explains one problem at a time', { timeout: 30000 }, async (t) => {
+  const { page } = await open(t);
+  await page.goto(`${base}/#signup`);
+  await page.getByLabel('Name').fill('   ');
+  await page.getByLabel('Email').fill('fan@example.test');
+  const password = page.getByLabel('Password');
+  await password.fill('a long password');
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  assert.equal(await password.getAttribute('type'), 'text');
+  assert.equal(await password.inputValue(), 'a long password');
+  await page.getByRole('button', { name: 'Hide', exact: true }).click();
+  assert.equal(await password.getAttribute('type'), 'password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByText('Enter your name.', { exact: true }).waitFor();
+  await page.getByLabel('Email').focus();
+  assert.equal(await page.getByLabel('Email').evaluate((input) => getComputedStyle(input).outlineColor), 'rgb(18, 55, 42)');
+});
+
+test('a phone on its side keeps every input clear of the tabs', { timeout: 60000 }, async (t) => {
+  for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }, { width: 932, height: 430 }]) {
+    const { page } = await open(t, { viewport });
+    await signUp(page);
+    for (const [screen, name] of [['chat', 'Message'], ['ask', 'Your question']]) {
+      await page.goto(`${base}/#${screen}`);
+      await page.waitForTimeout(300);
+      const input = await page.getByRole('textbox', { name }).boundingBox();
+      const tabs = await page.locator('.tabs').boundingBox();
+      assert.ok(input.y + input.height <= tabs.y, `The ${screen} input ends at ${input.y + input.height}px, under tabs at ${tabs.y}px`);
+      await page.screenshot({ path: fileURLToPath(new URL(`side-${screen}-${viewport.width}.png`, screenshots)) });
+    }
+    await tab(page, 'Match');
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: fileURLToPath(new URL(`side-match-${viewport.width}.png`, screenshots)) });
+  }
+});
+
+test('a quiet match says it is waiting, and an empty scoreboard shows before the app loads', { timeout: 120000 }, async (t) => {
+  const { page } = await open(t);
+  let socket;
+  await page.routeWebSocket(/\/ws\?/, (opened) => { opened.connectToServer().onMessage(() => {}); socket = opened; });
+  // A finished match shows its result instead.
+  for (let ball = await lastBall(); ball.score.completed; ball = await lastBall()) await page.waitForTimeout(500);
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/assets/*.js', async (route) => { await held; await route.continue(); });
+  await page.goto(base, { waitUntil: 'commit' });
+  await page.locator('#boot .blank-plates').waitFor();
+  await page.screenshot({ path: fileURLToPath(new URL('boot-390.png', screenshots)) });
+  release();
+  await page.locator('.plates').waitFor();
+  assert.equal(await page.locator('#boot').count(), 0);
+  while (!socket) await page.waitForTimeout(50);
+  const latestSeq = Number(await page.locator('.delivery-list li').first().getAttribute('data-seq'));
+  const beat = () => socket.send(JSON.stringify({ type: 'heartbeat', latestSeq }));
+  beat();
+  await live(page);
+  assert.equal(await page.getByText('Waiting for the next ball').count(), 0);
+  await page.waitForTimeout(5200);
+  beat();
+  await page.getByText('Waiting for the next ball').waitFor();
+  await audit(page, 'waiting');
+  await page.screenshot({ path: fileURLToPath(new URL('waiting-390.png', screenshots)) });
+});
+
+test('a mistyped address opens the match', { timeout: 15000 }, async (t) => {
+  const { page } = await open(t);
+  await page.goto(`${base}/match`);
+  await live(page);
+  assert.equal(new URL(page.url()).pathname, '/');
+  assert.equal((await fetch(`${base}/assets/missing.js`)).status, 404);
+  assert.equal((await fetch(`${base}/api/missing`, { headers: { Accept: 'text/html' } })).status, 404);
 });
 
 test('a fan hears how a waiting prediction scored', { timeout: 60000 }, async (t) => {
