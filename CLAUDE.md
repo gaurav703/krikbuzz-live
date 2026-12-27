@@ -30,7 +30,7 @@ npm run test:load    # 50-client WebSocket check; needs the app running
 ## Code conventions
 
 - ES modules throughout. Server code runs directly in Node through type stripping, so use `.ts` extensions in relative imports and avoid syntax that needs compiling, such as enums and parameter properties.
-- Tests use the built-in `node:test` runner in `.test.mjs` files. Browser tests use `playwright-core` with axe. The plan mentions Vitest and Supertest, but they are not installed.
+- Tests use the built-in `node:test` runner in `.test.mjs` files. Browser tests use `playwright-core` with axe.
 - Use parameterized SQL through `pg`. There is no ORM.
 - Add schema changes as a new numbered file in `db/migrations/`. Never edit a migration that has been applied.
 

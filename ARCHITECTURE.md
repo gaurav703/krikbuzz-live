@@ -1,90 +1,130 @@
-# Krikbuzz Live architecture
+# How Krikbuzz Live works
 
-## Current runtime
+## The big picture
+
+One Node.js app does three jobs: it serves the web page, answers API requests, and sends live updates. PostgreSQL saves everything. Redis passes live updates between copies of the app.
 
 ```mermaid
 flowchart LR
-    B[Fan browser] -->|HTTPS| A[Express app and built React frontend]
-    A -->|Private connection| P[(PostgreSQL)]
-    M[Pre-deploy migration command] --> P
-    T[Simulator in the Node.js process] --> P
-    T -->|After commit| H[WebSocket hub]
-    H -->|Replay query| P
-    H <-->|Events between replicas| R[(Redis)]
-    H -->|WSS| B
+    B[Fan browser] -->|Page and API requests| A[Node.js app]
+    A -->|Live updates| B
+    A -->|Save and read| P[(PostgreSQL)]
+    A <-->|Share updates between copies| R[(Redis)]
+    A -->|Chat checks, commentary, questions| G[Gemini]
+    A -->|Wicket alerts| N[Browser push service]
 ```
 
-The public app serves React and the HTTP API from one origin. PostgreSQL stores accounts and sessions and is reachable over Railway’s private network. The database migration command applies each numbered SQL file once and seeds the `demo` match. It can also provision a dedicated admin account when the environment supplies both admin values.
+The live app runs two copies, called replicas. If one stops, the other keeps going.
 
-## Data model
+## What we save
 
-- `users` stores a normalized unique email, display name, Argon2id password hash, and role. Sign-up always creates a fan.
-- `sessions` stores a SHA-256 digest of a random Bearer token and an expiry. The API reads the user’s current role on the server. Signing out removes that session.
-- `matches` stores the latest sequence, last delivery time, bowling mode and seconds between balls. `innings` stores runs, wickets, legal balls, batter positions and free-hit state. `deliveries` stores each outcome with its score snapshot. `(match_id, seq)` uniquely identifies a delivery over the lifetime of the demo.
-- `predictions` allows one entry per user, match, innings, and over. An entry is pending, scored, or voided. `chat_messages` persists approved messages. `chat_attempts` holds recent post times for the rate limit. `jobs` holds commentary, recap and wicket alert jobs until they finish. `push_subscriptions` stores each browser’s push address and encryption keys. `innings_recaps` stores three highlights per completed innings.
+| Table | What it holds |
+|---|---|
+| `users` | Name, email, protected password (Argon2id) and role. Sign-up always creates a fan. |
+| `sessions` | Who is signed in. Only a SHA-256 digest of the login token is saved, never the token. |
+| `matches` | The latest ball number, bowling mode and speed |
+| `innings` | Runs, wickets, balls and who is batting |
+| `deliveries` | Every ball, with the score after it |
+| `predictions` | One guess per fan per over |
+| `chat_messages`, `chat_attempts` | Approved messages, and recent attempts for the posting limit |
+| `jobs` | Commentary, recap and alert work waiting to be done |
+| `innings_recaps` | Three highlights for each finished innings |
+| `push_subscriptions` | Browsers that asked for wicket alerts |
 
-## How a delivery becomes a score
+Each ball has a number called `seq`. It goes up by one every ball and never resets, even in a new match. This is how the app knows if a ball is missing.
 
-1. The simulator takes a PostgreSQL row lock on `demo`. Automatic ticks check the last delivery time. Admin requests use the same lock to ensure simultaneous requests cannot allocate the same sequence.
-2. The rules engine calculates the outcome and next innings state. Wides and no-balls add to the score without adding a legal ball. Strike and chase state carry over from the stored innings.
-3. One transaction saves the delivery and its score snapshot, updates the innings, and advances the match sequence. On restart the simulator resumes from those rows. Both automatic ticks and admin requests publish their ball through the hub after the transaction commits.
-4. An admin can switch the match between automatic and manual, choose 2, 3, 5, 10, 20 or 30 seconds between balls, and choose a ball’s result. The settings live on the `matches` row, so they apply on every replica and survive a restart. The simulator rereads them under the row lock at least once a second. After 10 minutes without a ball, a manual match goes back to automatic. Admins can’t make predictions, because they can choose the result.
-5. A match is over when an even-numbered innings is completed. The simulator then waits one minute from the last ball, and longer if nobody is watching. An open socket or a read of the match list or ball history on any replica counts as watching. Replicas share this through Redis, and if Redis is down the simulator assumes someone is there. An admin can skip the break by bowling the first ball. The state is derived from stored rows, so a restart during the break needs no recovery.
+## What happens when a ball is bowled
 
-## WebSocket delivery and replay
+1. The app locks the match row in PostgreSQL, so two balls can’t be bowled at once.
+2. It works out the result and the new score. Wides and no-balls add runs but don’t count as one of the six balls.
+3. It saves the ball and the score together in one transaction. Either both are saved or neither is.
+4. Only then does it send the ball to fans, so fans never see a ball that wasn’t saved.
 
-1. The browser opens `/ws?matchId=demo&since=120` after applying delivery 120. It keeps the last 18 balls and their score snapshots in local storage for reloads and offline use. New tabs load recent history through HTTP.
-2. The hub registers the socket in the match room before reading the latest sequence. If the latest sequence is 125, it reads deliveries 121 through 125 from PostgreSQL in order. Each JSON message carries `type: "ball"` and an integer `seq`.
-3. While that query is running, a commit for 126 advances the target sequence. The hub keeps reading ordered pages of up to 128 deliveries until the socket catches up. Only the cursor and highest known sequence need to be tracked for each replay. A late notification for a sequence already sent is ignored.
-4. Live sockets receive each new ball directly. A gap in server notifications triggers another history read. The hub pings clients every 15 seconds and drops stalled sockets or connections that exceed the 512 KiB output buffer limit.
-5. The browser ignores repeats, uses the HTTP history endpoint to repair unexpected gaps, and retries closed or silent sockets with exponential backoff and jitter. When no ball has arrived for three seconds, the server checks PostgreSQL each second and sends `{"type":"heartbeat","latestSeq":n}`, so a slow or manual match isn’t mistaken for a lost connection. After a match, the heartbeat also carries `nextMatchIn`: the seconds left, or `null` in manual mode. The server sends the remaining time, so the countdown doesn’t depend on the fan’s clock. If PostgreSQL is down the heartbeats stop, and the browser shows that it is reconnecting. The last score stays visible while reconnecting.
+Automatic balls and admin balls use the same steps. After a restart, the match continues from the saved score.
 
-## Web interface
+**Between matches.** The winner shows for one minute. The next match then starts if someone is watching. If nobody is, it waits. An admin can skip the break.
 
-The app is one page. The address hash picks the screen (`#match`, `#predict`, `#chat`, `#ask`, `#admin`, `#login`, `#signup`, `#account`, `#alerts`), so links, reloads and the Back button work without a router. Admins get `#admin` in place of `#predict`. Below 1024 px each screen fills the page, with tabs at the bottom and the score at the top. On wider screens the match stays visible and the other screens open in a side panel. The match, chat, questions and alerts stay mounted when hidden, so changing tabs keeps drafts, answers and subscriptions. An empty scoreboard in `index.html` shows until the script loads. An unknown page address redirects to `/`. Fonts come from Google Fonts and load without blocking the page. System fonts are used until then, and offline.
+**Admin controls.** The mode and speed are saved in the database, so every replica uses them. A manual match goes back to automatic after 10 minutes without a ball. Admins can’t predict, because they can choose the result.
 
-**Scorecard.** `GET /api/matches/:id/scorecard` builds both innings of the current match from the stored balls in `server/src/cricket/scorecard.ts`. Nothing extra is stored, so it can’t disagree with the score. The browser reloads it after each ball only while the scorecard is open, or once a match is over to complete the winner screen. It keeps the last copy in local storage for offline use. The run chart and player of the match come from the same response. Player points are one per run and 20 per wicket, calculated in code.
+## How a fan catches up after losing connection
 
-## Predictions and leaderboard
+1. The browser remembers the last ball it showed, for example 120.
+2. It reconnects with `/ws?matchId=demo&since=120`.
+3. The server reads the balls after 120 from PostgreSQL and sends them in order.
+4. If new balls are bowled during this, the server sends those next, also in order. The fan then gets live balls again.
 
-1. A submission takes a shared lock on the match row, then reads the latest delivery to check that the over hasn’t started. The simulator takes an exclusive lock on the same row, so an over cannot begin while a prediction is being accepted. Fans don’t block each other. The primary key rejects duplicates.
-2. The transaction that saves the last ball of an over also scores its predictions. Only pending rows change, so repeating settlement can’t award points twice. If the innings ends early, the same transaction voids predictions for overs that were never bowled.
-3. After the commit, the hub sends the ball and then a `leaderboard` message with the top 20. These messages have no `seq` and aren’t replayed. The browser reloads the leaderboard over HTTP when it reconnects.
+The browser ignores a ball it already has. If it sees a gap, it asks the API for the missing balls.
 
-`POST /api/matches/:id/predictions` returns `201`, or `409` with a `code` of `locked` or `duplicate`. `GET` on the same path returns the signed-in fan’s ten latest predictions. `GET /api/matches/:id/leaderboard` is public.
+**Quiet matches.** If no ball comes for three seconds, the server sends a small “still here” message called a heartbeat, about once a second. The app then knows that the match is waiting and the connection is fine. After a match, the heartbeat also carries the countdown.
 
-## Chat and grounded AI
+**Slow connections.** The server drops a connection that stops answering or falls too far behind. The browser then reconnects and catches up.
 
-The Gemini adapter in `server/src/ai/gemini.ts` requests JSON that matches a schema. It applies a timeout and reports each failure as blocked, rate-limited, or unavailable.
+## Predictions
 
-- **Chat.** A post passes the session check, validation, the rate limit, and moderation before it is saved and broadcast. A per-fan PostgreSQL lock keeps the limit correct for simultaneous posts. A short word list blocks obvious abuse and Gemini reviews the rest. A failed check is retried once after a second. If there is still no verdict, the API returns `503` and publishes nothing.
-- **Commentary.** The delivery transaction adds a job, and a separate worker processes it, so Gemini can’t delay a ball. The server writes the facts, such as bowler, batter and result. Gemini adds one reaction sentence, which is dropped if it contains numbers, names, shots or outcomes. Only wickets, fours and sixes ask Gemini, at most five times a minute per replica, so chat and questions keep most of the request limit. Other balls use the factual line. After one retry the factual line is used alone. A rate limit pauses commentary calls for a minute. Updates go out as `{"type":"commentary","ballSeq":120,...}`.
-- **Innings recap.** The delivery that ends an innings adds one recap job. The server writes up to six facts from the stored balls and Gemini picks three by id. If the pick is invalid or unavailable, the first three are used. The primary key allows one recap per innings. `GET /api/matches/:id/recap` returns the latest.
-- **Ask the match.** Common questions such as the score are matched in code. For the rest, Gemini receives only the question and chooses a topic, scope and player from fixed lists. `server/src/cricket/stats.ts` computes the answer from the current match’s stored balls. An injected instruction can at most select a different lookup. Other questions get a refusal.
+- A guess is accepted only before the first ball of the over. Saving a guess and bowling a ball both lock the match row, so a late guess can’t slip in.
+- The last ball of an over also gives out the points, in the same transaction. Points can’t be given twice.
+- If an innings ends during an over, the runs so far count. If an over is never bowled, its guesses are cancelled.
+- The new leaderboard is sent to everyone after the points are saved.
 
-`GET /api/matches/:id/chat` returns the 50 latest messages. Chat and commentary messages have no `seq` and aren’t replayed, so the browser reloads them over HTTP after a reconnect.
+## How AI is used
 
-## Alerts, offline use and voice
+AI never holds up a ball, and it never makes up the numbers. Our code works out every score and stat.
 
-- **Wicket alerts.** The delivery transaction adds one job per wicket. A separate queue turns it into one job per subscription, keyed by wicket and subscription, so each send is queued once. Temporary failures are tried up to three times and alerts older than a minute are dropped. Subscriptions that the push service reports as gone are deleted. The API accepts only addresses at known push services, because the server later sends requests to them.
-- **Offline scorecard.** The service worker stores the page and its assets, and tries the network first for page loads. It never caches `/api`. The page keeps the latest 18 balls and the time in local storage. After ten minutes away it reloads the recent score instead of replaying every missed ball.
-- **Voice.** Speech recognition fills the existing question field. The fan reviews the text and sends it, so spoken and typed questions follow the same path.
+- **Chat.** A message is checked before anyone sees it. A short word list catches clear abuse, then Gemini checks the rest. If Gemini can’t answer, the message isn’t posted.
+- **Commentary.** The app writes the facts, such as the bowler, batter and result. For wickets, fours and sixes, Gemini adds one short reaction. The app drops a reaction that contains numbers, names, shots or results. If Gemini fails, fans still see the facts.
+- **Recap.** The app writes up to six facts about the innings and Gemini picks three.
+- **Ask the match.** Gemini only works out what the question is about. Our code finds the answer in the saved balls. If the data can’t answer it, the app says so. A trick question can’t make it invent a stat.
 
-## Running more than one replica
+Gemini has a request limit, so each replica asks for at most five reactions a minute, and only when someone is watching.
 
-1. **One simulator.** Each replica tries to take a PostgreSQL advisory lock on its own dedicated connection. The holder bowls. If it stops or crashes, PostgreSQL releases the lock and another replica takes over, usually within a second or two. During a handover, the match row lock and the two-second check still prevent duplicate deliveries.
-2. **Fan-out.** A replica sends each event to its own sockets, then publishes it to Redis for the others. Replicas ignore their own events when they come back.
-3. **Missed events.** Redis Pub/Sub doesn’t store messages. If a watched match is quiet for three seconds, the replica checks PostgreSQL and replays anything missing. Balls therefore keep arriving during a Redis outage, a few seconds late and in order. Chat and leaderboard updates sent during an outage appear on other replicas after a reload.
-4. **Shared jobs.** Replicas claim jobs with `SKIP LOCKED`, so each job runs once at a time. They tell each other which matches have fans, so any of them knows when to use Gemini.
+## Running two replicas
 
-The WebSocket handshake returns an `X-Replica` header, which `npm run test:replicas` uses to confirm that it reached two replicas.
+- **One bowler.** PostgreSQL gives a lock to one replica, and only that one bowls automatically. If it stops, the other usually takes over within a second or two.
+- **Shared updates.** A replica sends each update to its own fans, then to the other replica through Redis.
+- **If Redis fails.** Each replica checks PostgreSQL for missing balls, so fans still get every ball in order, a few seconds late. New chat messages may need a page reload.
+- **Shared work.** The replicas share the `jobs` table. Each job is taken by one replica at a time.
 
-## Trade-offs and later phases
+## The web page
 
-- The question limit is counted in memory by each process, so two replicas allow twice as many.
-- Commentary calls stop when nobody is watching. One call every two seconds would otherwise be about 43,000 a day. While fans watch, only key balls get an AI reaction, because a call per ball could use up the request limit that chat checks need.
+- It is one page with tabs for the match, predictions, chat and questions. On a phone, the tabs are at the bottom. On a computer, the match stays on the left.
+- The scorecard, run chart and player of the match are worked out from the saved balls each time, so they always match the score.
+- The last 18 balls are kept in the browser, so the score opens offline.
+- Voice only fills in the question box. The fan checks the text before sending it.
+- A wicket alert is sent once to each browser. Alerts older than a minute are dropped.
 
-- The leaderboard is calculated from all predictions for the match after each settled over. If that becomes slow, store running totals per fan.
+## API
 
-- A fan’s Bearer session is kept in local storage, so it survives closing the tab and lasts up to seven days. On a shared computer a fan needs to sign out. An admin’s session stays in session storage and ends with the tab. Keep scripts and dependencies tightly controlled so they cannot read user sessions through injected JavaScript.
-- The automatic simulator and admin simulation endpoint run now. See [the project plan](PROJECT_PLAN.md) for that event flow and the exact API contract.
+Send `Authorization: Bearer <token>` when a login is needed.
+
+| Request | Who | What it does |
+|---|---|---|
+| `GET /api/health` | Anyone | Checks that the app is working |
+| `POST /api/auth/signup` | Anyone | Creates a fan account |
+| `POST /api/auth/login` | Anyone | Logs in |
+| `POST /api/auth/logout` | Signed in | Logs out |
+| `GET /api/matches` | Anyone | Lists matches |
+| `GET /api/matches/:id/balls?since=<seq>` | Anyone | Balls after a ball number |
+| `GET /api/matches/:id/scorecard` | Anyone | Full scorecard |
+| `GET /api/matches/:id/recap` | Anyone | Latest innings recap |
+| `GET /api/matches/:id/leaderboard` | Anyone | Points table |
+| `GET /api/matches/:id/predictions` | Signed in | Your latest predictions |
+| `POST /api/matches/:id/predictions` | Fan | Makes a prediction |
+| `GET /api/matches/:id/chat` | Anyone | Latest 50 messages |
+| `POST /api/matches/:id/chat` | Signed in | Posts a message |
+| `POST /api/matches/:id/ask` | Anyone | Asks a question |
+| `GET /api/push/key` | Anyone | Public key for wicket alerts |
+| `POST /api/matches/:id/push-subscriptions` | Anyone | Turns on wicket alerts |
+| `DELETE /api/matches/:id/push-subscriptions` | Anyone | Turns off wicket alerts |
+| `GET /api/matches/:id/control` | Admin | Shows the mode and speed |
+| `PATCH /api/matches/:id/control` | Admin | Changes the mode or speed |
+| `POST /api/matches/:id/simulate` | Admin | Bowls a ball |
+| `WS /ws?matchId=<id>&since=<seq>` | Anyone | Live updates |
+
+[PROJECT_PLAN.md](PROJECT_PLAN.md#-required-api-contract) has the exact fields.
+
+## Choices and limits
+
+- **Staying signed in.** A fan stays signed in for up to seven days in the same browser, so they should sign out on a shared computer. An admin is signed out when the tab closes, because an admin can change the match. Both tokens are kept in the browser, so a harmful script on the page could read them.
+- **Question limit.** Each replica counts questions itself: 20 a minute from one address. Two replicas can allow twice that.
+- **Leaderboard.** Points are added up again after each over that had predictions. With a lot of fans, saving a running total would be faster.
+- **Many more fans.** We tested 50 live connections. With many thousands, sending every ball to everyone would probably be the first limit, along with many fans catching up at once. The next step would be more replicas and a larger load test.
