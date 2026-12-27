@@ -35,6 +35,16 @@ On a supported browser, you can also choose the microphone, allow microphone acc
 
 Choose the bell icon, turn on **Wicket alerts**, and allow notifications when prompted. Once subscribed, you can receive a notification when a wicket falls, even with the match page closed. Use the same switch to turn them off.
 
+## Run the match as an admin
+
+Admin accounts are set up by the app’s owner, so you can’t create one through **Create account**. Log in with the admin email and password, then open **Admin**. It replaces **Predict**, because an admin can choose what happens next and so can’t make predictions.
+
+1. Choose **Automatic** to let the match bowl by itself, then choose the time between balls, from 2 to 30 seconds.
+2. Choose **Manual** to bowl each ball yourself. Pick a result, such as **Six** or **Wicket**, and press the button. If you don’t pick one, the ball is random.
+3. Switch back to **Automatic** when you finish. A manual match also restarts by itself after 10 minutes without a ball.
+
+Everyone watches the same match, so these settings affect every fan, and a ball can’t be undone. A wicket doesn’t count on a free hit.
+
 ## Check the score offline
 
 Open the match while you’re online so the app can save the latest scorecard. If your browser offers an install or **Add to Home Screen** option, you can use it for quick access. While offline, the scorecard shows the last saved score and its timestamp. Live updates, chat, predictions, and questions require a connection. When you’re online again, the app catches up.

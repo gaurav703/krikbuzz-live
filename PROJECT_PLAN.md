@@ -10,7 +10,7 @@ Source: India AI Open Round 2 problem statement and submission checklist supplie
 
 ## 📋 Phase-wise task tracker
 
-Last updated 27 December 2026. **45 of 50 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
+Last updated 27 December 2026. **46 of 50 tasks done.** ✅ done · 🟡 in progress · ⬜ not started
 
 A checked task is finished in the repo or has recorded evidence. The [task completion tracker](#-task-completion-tracker) records what is tested and live for each feature. Update the counts here when you check off a task.
 
@@ -24,7 +24,7 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 | Phase 6: Product quality and live verification | ✅ Done | 5/5 | None |
 | Phase 7: Redis and innings summaries | ✅ Done | 5/5 | None |
 | Phase 8: Web app bonuses | ✅ Done | 5/5 | None |
-| Phase 9: Release and submission | ⬜ Not started | 0/5 | Re-run live checks on the final two-replica release |
+| Phase 9: Release and submission | 🟡 In progress | 1/5 | Finish the live sign-up, prediction and accessibility checks |
 
 ### ✅ Phase 1 tasks: Repository, auth and deployment shell
 
@@ -95,11 +95,11 @@ A checked task is finished in the repo or has recorded evidence. The [task compl
 - [x] Receive a real wicket alert in a normal browser with the page closed
 - [x] Ask a question with a real microphone
 
-### ⬜ Phase 9 tasks: Release and submission
+### 🟡 Phase 9 tasks: Release and submission
 
 - [ ] Re-run live checks on the final two-replica release
 - [ ] Usage alert, backup and billing checked through 31 January 2027
-- [ ] README, architecture document, user guide and AI usage log up to date
+- [x] README, architecture document, user guide and AI usage log up to date
 - [ ] Three-line submission written and walkthrough rehearsed
 - [ ] Submitted before 27 December 2026 at 11:59 PM IST and confirmed in the portal
 
