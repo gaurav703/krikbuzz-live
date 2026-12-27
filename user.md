@@ -5,9 +5,10 @@ Krikbuzz Live is a cricket match centre you open in a browser on your phone or c
 ## Watch the live demo
 
 1. Open the live app in your browser.
-2. The **Match** tab opens first. On a phone, the tabs are at the bottom of the screen. On a computer, the match stays on the left and the other tabs open beside it. The demo match runs continuously, so you can join at any point.
+2. The **Match** tab opens first. On a phone, the tabs are at the bottom of the screen. On a computer, the match stays on the left and the other tabs open beside it. You can join at any point. If a match has just finished, the next one starts within about a minute.
 3. Check the scoreboard for runs, wickets, overs, and run rate. The ball feed shows each delivery and its commentary as they arrive. Overs count legal deliveries. For example, `4.2` means four completed overs and two legal balls in the fifth.
 4. Look for the innings recap after an innings ends. It shows three highlights from that innings.
+5. When the match ends, the scoreboard shows the winner, both totals, and a countdown to the next match. You can already predict its first over.
 
 You can follow the score as a guest. If your connection drops, the app reconnects and fills in missed deliveries in order. Check the connection indicator to see when you’re back live.
 
@@ -41,7 +42,8 @@ Admin accounts are set up by the app’s owner, so you can’t create one throug
 
 1. Choose **Automatic** to let the match bowl by itself, then choose the time between balls, from 2 to 30 seconds.
 2. Choose **Manual** to bowl each ball yourself. Pick a result, such as **Six** or **Wicket**, and press the button. If you don’t pick one, the ball is random.
-3. Switch back to **Automatic** when you finish. A manual match also restarts by itself after 10 minutes without a ball.
+3. When a match ends, press **Start match now** to begin the next one. In **Automatic**, it also starts by itself after a minute if someone is watching.
+4. Switch back to **Automatic** when you finish. A manual match also restarts by itself after 10 minutes without a ball.
 
 Everyone watches the same match, so these settings affect every fan, and a ball can’t be undone. A wicket doesn’t count on a free hit.
 

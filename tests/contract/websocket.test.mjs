@@ -15,7 +15,7 @@ test('rejects invalid cursors and unknown match rooms', { timeout: 10000 }, asyn
   }
 });
 
-test('WebSocket replay matches HTTP history and then continues live', { timeout: 12000 }, async (t) => {
+test('WebSocket replay matches HTTP history and then continues live', { timeout: 75000 }, async (t) => {
   const { matches } = await (await fetch(`${base}/api/matches`)).json();
   const { latestSeq } = matches.find(({ id }) => id === 'demo');
   const cursor = Math.max(0, latestSeq - 3);

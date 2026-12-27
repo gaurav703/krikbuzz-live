@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Ball, LiveMatchState, MatchControl } from '../lib/live-feed';
-import { BallMarker, ballText } from './live-match';
+import { BallMarker, ballText, breakText, matchOver } from './live-match';
 
 const outcomes = [
   { value: '0', kind: 'dot', text: '0', label: 'Dot ball', action: 'Bowl a dot ball' },
@@ -78,6 +78,13 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
     setChoice(undefined);
   }, 'Could not confirm that ball. Check the score before you bowl again.');
 
+  // The first ball of the next match starts it.
+  const start = () => act(async () => {
+    setBowled(undefined);
+    setChoice(undefined);
+    await request('simulate', 'POST', {});
+  }, 'Could not start the match. Try again in a moment.');
+
   if (!control) {
     return (
       <section className="control" aria-labelledby="mode-heading">
@@ -90,8 +97,17 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
   }
 
   const manual = control.mode === 'manual';
+  const over = matchOver(live.feed?.score);
   return (
     <>
+      {over && (
+        <section className="control" aria-labelledby="start-heading">
+          <h2 id="start-heading">Match finished</h2>
+          <p className="muted">{breakText(live)}</p>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button type="button" className="button" aria-disabled={pending} onClick={start}>Start match now</button>
+        </section>
+      )}
       <section className="control" aria-labelledby="mode-heading">
         <h2 id="mode-heading">Who bowls?</h2>
         <div className="segments" role="group" aria-labelledby="mode-heading">
@@ -113,7 +129,7 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
         </section>
       )}
 
-      {manual && (
+      {manual && !over && (
         <section className="control" aria-labelledby="bowl-heading">
           <div>
             <h2 id="bowl-heading">Bowl the next ball</h2>
@@ -142,7 +158,7 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
           <button type="button" className="button" aria-disabled={pending} onClick={bowl}>{outcomes.find(({ value }) => value === choice)?.action ?? 'Bowl a random ball'}</button>
         </section>
       )}
-      {!manual && error && <p className="error" role="alert">{error}</p>}
+      {!manual && !over && error && <p className="error" role="alert">{error}</p>}
     </>
   );
 }

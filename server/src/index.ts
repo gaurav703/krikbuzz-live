@@ -49,7 +49,7 @@ app.get('/api/health', async (_request, response) => {
 });
 app.use('/api/auth', authRoutes(pool));
 app.use('/api', pushRoutes(pool, push.publicKey));
-app.use('/api/matches', matchRoutes(pool, publish, bus.broadcast), predictionRoutes(pool), chatRoutes(pool, ai, bus.broadcast), askRoutes(pool, ai));
+app.use('/api/matches', matchRoutes(pool, publish, bus.broadcast, bus.noteVisit), predictionRoutes(pool), chatRoutes(pool, ai, bus.broadcast), askRoutes(pool, ai));
 app.use('/api', (_request, response) => response.status(404).json({ error: 'API route not found.' }));
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))));
 
@@ -69,7 +69,11 @@ app.use(handleError);
 
 const port = Number(process.env.PORT ?? 3000);
 server.listen(port, '0.0.0.0', () => console.log('Krikbuzz Live listening:', server.address()));
-const stopSimulator = runAsLeader(process.env.DATABASE_URL!, () => startDemoSimulator(pool, publish, (control) => bus.broadcast(demoMatchId, { type: 'control', control })));
+const stopSimulator = runAsLeader(process.env.DATABASE_URL!, () => startDemoSimulator(
+  pool, publish,
+  (control) => bus.broadcast(demoMatchId, { type: 'control', control }),
+  () => bus.isWatched(demoMatchId),
+));
 const stopJobs = startJobWorker({ pool, ai, hasFans: bus.hasFans, broadcast: bus.broadcast });
 const stopPush = startPushWorker({ pool, send: push.send });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

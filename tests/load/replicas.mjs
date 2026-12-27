@@ -25,8 +25,9 @@ async function connect(since) {
   fan.replica = response.headers['x-replica'];
   return fan;
 }
+// Allows for the one-minute break after a match.
 async function until(check, description) {
-  const deadline = Date.now() + 20000;
+  const deadline = Date.now() + 80000;
   while (!check()) {
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${description}`);
     await delay(25);

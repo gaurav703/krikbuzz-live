@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { Ball, LiveMatchState, Score } from '../lib/live-feed';
 
 const count = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'}`;
@@ -25,7 +26,16 @@ export function BallMarker({ ball }: { ball: Ball }) {
   return <span className="ball" data-kind={kind} aria-hidden="true">{text}</span>;
 }
 
-// `need` is set only while a chase is on.
+export const matchOver = (score: Score | undefined) => score !== undefined && score.target !== null && (score.completed || score.runs >= score.target);
+
+export function breakText({ connection, nextMatchIn }: LiveMatchState) {
+  if (connection !== 'live' || nextMatchIn === undefined) return 'The next match starts after a short break.';
+  if (nextMatchIn === null) return 'The next match starts when the admin is ready.';
+  if (nextMatchIn === 0) return 'The next match is about to start.';
+  return `Next match starts in ${Math.floor(nextMatchIn / 60)}:${String(nextMatchIn % 60).padStart(2, '0')}`;
+}
+
+// `need` is set only while a chase is on, and `winner` only once a match is over.
 function describe(score: Score) {
   const { battingTeam, bowlingTeam, runs, wickets, target } = score;
   if (target === null) {
@@ -33,10 +43,13 @@ function describe(score: Score) {
       ? { title: `${battingTeam} finished on ${runs}/${wickets}`, detail: `${bowlingTeam} need ${runs + 1} to win` }
       : { title: battingTeam, detail: `Batting first against ${bowlingTeam}` };
   }
-  if (runs >= target) return { title: `${battingTeam} won by ${count(10 - wickets, 'wicket')}`, detail: 'The next match starts shortly.' };
+  const detail = 'The next match starts after a short break.';
+  if (runs >= target) return { title: `${battingTeam} won by ${count(10 - wickets, 'wicket')}`, detail, short: `${score.battingShortName} won`, winner: score.battingShortName };
   if (score.completed) {
     const margin = target - 1 - runs;
-    return { title: margin ? `${bowlingTeam} won by ${count(margin, 'run')}` : 'Match tied', detail: 'The next match starts shortly.' };
+    return margin
+      ? { title: `${bowlingTeam} won by ${count(margin, 'run')}`, detail, short: `${score.bowlingShortName} won`, winner: score.bowlingShortName }
+      : { title: 'Match tied', detail, short: 'Match tied', winner: '' };
   }
   const needed = target - runs;
   const remaining = score.maxOvers * 6 - score.legalBalls;
@@ -53,6 +66,7 @@ function announcement(ball: Ball | undefined) {
   if (!ball) return '';
   const { score } = ball;
   const { title, detail } = describe(score);
+  if (matchOver(score)) return `Match over. ${title}. ${detail}`;
   if (score.completed) return `Innings over. ${title}. ${detail}`;
   return ball.wicket ? `Wicket. ${ball.batter} is out. ${score.battingTeam} ${score.runs} for ${score.wickets}.` : '';
 }
@@ -84,6 +98,28 @@ function ThisOver({ balls }: { balls: Ball[] }) {
   );
 }
 
+// The winner's name hangs on gold plates, letter by letter, over one burst of confetti.
+function Result({ score, winner, title }: { score: Score; winner: string; title: string }) {
+  const teams = [
+    { name: score.bowlingTeam, short: score.bowlingShortName, total: String(score.target! - 1) },
+    { name: score.battingTeam, short: score.battingShortName, total: `${score.runs}/${score.wickets}` },
+  ];
+  return (
+    <>
+      <div className="plates result" data-tied={!winner} role="img" aria-label={title}>
+        <div className="plate">
+          <span>{winner ? 'Winner' : 'Result'}</span>
+          <div>{[...(winner || 'TIE')].map((letter, index) => <b key={index} style={{ animationDelay: `${index * 0.18}s` }}>{letter}</b>)}</div>
+        </div>
+        {winner && <div className="confetti">{Array.from({ length: 28 }, (_, index) => <i key={index} style={{ '--x': `${(index - 13.5) * 0.9}rem`, '--y': `${-3 - index * 5 % 7}rem` } as CSSProperties} />)}</div>}
+      </div>
+      <dl className="totals">
+        {teams.map(({ name, short, total }) => <div key={short} data-winner={short === winner}><dt>{name}</dt><dd>{total}</dd></div>)}
+      </dl>
+    </>
+  );
+}
+
 export type BoardMode = 'full' | 'mini' | 'hidden';
 
 export function Board({ live, mode, desktop }: { live: LiveMatchState; mode: BoardMode; desktop: boolean }) {
@@ -96,9 +132,10 @@ export function Board({ live, mode, desktop }: { live: LiveMatchState; mode: Boa
       <p className="visually-hidden" role="status">{announcement(feed?.balls.at(-1))}</p>
       <div className={mode === 'full' ? 'board-title' : 'visually-hidden'}>
         <h1 id="match-heading">{title}</h1>
-        <p>{status?.detail ?? (connection === 'retrying' ? 'The score will appear when the connection returns.' : 'Loading the live score…')}</p>
+        <p>{score && matchOver(score) ? breakText(live) : status?.detail ?? (connection === 'retrying' ? 'The score will appear when the connection returns.' : 'Loading the live score…')}</p>
       </div>
-      {score && mode === 'full' && (
+      {score && mode === 'full' && status?.winner !== undefined && <Result key={score.matchNumber} score={score} winner={status.winner} title={status.title} />}
+      {score && mode === 'full' && status?.winner === undefined && (
         <>
           <div className="plates" data-digits={`${score.runs}${score.wickets}`.length} role="img" aria-label={`${count(score.runs, 'run')} for ${count(score.wickets, 'wicket')} after ${score.overs} overs`}>
             <Plate label="Runs" value={String(score.runs)} />

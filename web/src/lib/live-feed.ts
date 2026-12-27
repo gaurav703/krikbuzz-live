@@ -41,7 +41,8 @@ export type LeaderboardEntry = { rank: number; userId: string; name: string; poi
 type Settlement = { innings: number; over: number; leaderboard: LeaderboardEntry[] };
 export type Recap = { innings: number; score: Score; highlights: string[] };
 export type MatchControl = { mode: 'automatic' | 'manual'; intervalSeconds: number };
-export type LiveMatchState = { control?: MatchControl; feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; recap?: Recap; retryNow: () => void };
+// `nextMatchIn` is set after a finished match: seconds to the next one, or null when it waits for the admin.
+export type LiveMatchState = { nextMatchIn?: number | null; control?: MatchControl; feed?: Feed; connection: Connection; settlement?: Settlement; chat: ChatMessage[]; recap?: Recap; retryNow: () => void };
 const historySize = 18;
 
 // Replaying a long absence ball by ball is slow, so older snapshots reload the recent score.
@@ -74,6 +75,7 @@ export function useLiveMatch(): LiveMatchState {
   const [recap, setRecap] = useState<Recap>();
   const [settlement, setSettlement] = useState<Settlement>();
   const [control, setControl] = useState<MatchControl>();
+  const [nextMatchIn, setNextMatchIn] = useState<number | null>();
 
   const reconnect = useRef(() => {});
 
@@ -191,7 +193,11 @@ export function useLiveMatch(): LiveMatchState {
             if (message.type === 'control') setControl(message.control);
             if (message.type === 'heartbeat') {
               if (message.latestSeq !== cursor) throw new Error('Gap in match history');
-            } else if (message.type === 'ball') apply([message]);
+              setNextMatchIn(message.nextMatchIn);
+            } else if (message.type === 'ball') {
+              apply([message]);
+              setNextMatchIn(undefined);
+            }
             else return;
             attempts = 0;
             setConnection('live');
@@ -234,5 +240,5 @@ export function useLiveMatch(): LiveMatchState {
     };
   }, []);
 
-  return { feed, control, connection, settlement, chat, recap, retryNow: () => reconnect.current() };
+  return { feed, control, nextMatchIn, connection, settlement, chat, recap, retryNow: () => reconnect.current() };
 }

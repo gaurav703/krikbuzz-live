@@ -41,7 +41,7 @@ export function createMatchHub(server: Server, pool: Pool) {
   const rooms = new Map<string, Set<Fan>>();
   const waitingForPong = new WeakSet<WebSocket>();
 
-  const sendHeartbeat = (fan: Fan) => sendText(fan.socket, JSON.stringify({ type: 'heartbeat', latestSeq: fan.cursor }));
+  const sendHeartbeat = (fan: Fan, nextMatchIn?: number | null) => sendText(fan.socket, JSON.stringify({ type: 'heartbeat', latestSeq: fan.cursor, nextMatchIn }));
 
   // While replay is running, new commits only advance the target. The DB stores
   // the intervening deliveries, so a slow fan needs no unbounded event buffer.
@@ -122,13 +122,13 @@ export function createMatchHub(server: Server, pool: Pool) {
   };
 
   // Replays stored balls to sockets that missed a notification. The others get a
-  // heartbeat, so a slow or manual match doesn't look like a lost connection.
-  function catchUp(matchId: string, latest: number) {
+  // heartbeat, so a slow, manual or finished match doesn't look like a lost connection.
+  function catchUp(matchId: string, latest: number, nextMatchIn?: number | null) {
     for (const fan of rooms.get(matchId) ?? []) {
       fan.latest = Math.max(fan.latest, latest);
       if (fan.replaying) continue;
       if (fan.cursor < fan.latest) void replay(matchId, fan, false);
-      else sendHeartbeat(fan);
+      else sendHeartbeat(fan, nextMatchIn);
     }
   }
 

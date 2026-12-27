@@ -31,6 +31,9 @@ async function open(t, options = {}) {
   return { context, page, errors };
 }
 
+// Allows for the one-minute break after a match.
+const nextBalls = { timeout: 75000 };
+
 const live = (page) => page.locator('.live-status[data-connection="live"]').waitFor();
 
 const tab = (page, name) => page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).click();
@@ -125,6 +128,8 @@ test('keyboard alone can sign up, predict and ask', { timeout: 60000 }, async (t
   for (let press = 0; press < 40 && await focused() !== 'Ask'; press++) await page.keyboard.press('Shift+Tab');
   assert.equal(await focused(), 'Ask');
   await page.keyboard.press('Enter');
+  // Tabbing starts faster than a person could, so let the screen appear first.
+  await page.getByRole('button', { name: 'Who is the top scorer?' }).waitFor();
   await tabTo(/^Who is the top scorer\?$/);
   await page.keyboard.press('Enter');
   await page.locator('.answer').waitFor();
@@ -134,7 +139,7 @@ test('keyboard alone can sign up, predict and ask', { timeout: 60000 }, async (t
 
 const adminEmail = process.env.ADMIN_EMAIL;
 const adminPassword = process.env.ADMIN_PASSWORD;
-test('an admin runs the match while a fan watches', { skip: (!adminEmail || !adminPassword) && 'Set ADMIN_EMAIL and ADMIN_PASSWORD to run', timeout: 90000 }, async (t) => {
+test('an admin runs the match while a fan watches', { skip: (!adminEmail || !adminPassword) && 'Set ADMIN_EMAIL and ADMIN_PASSWORD to run', timeout: 150000 }, async (t) => {
   const { page: fan } = await open(t);
   await fan.goto(base);
   await live(fan);
@@ -223,10 +228,57 @@ test('an admin runs the match while a fan watches', { skip: (!adminEmail || !adm
   await page.getByText('Time between balls').waitFor();
   await page.getByRole('button', { name: '2 sec', exact: true }).click();
   await page.getByText('An over takes about 12 seconds.').waitFor();
-  await fan.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) >= seq, paused + 3);
+  await fan.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) >= seq, paused + 3, nextBalls);
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await page.locator('.role').waitFor();
   await check('account');
+  assert.deepEqual(errors, []);
+});
+
+test('an admin starts the next match from the result screen', { skip: (!adminEmail || !adminPassword) && 'Set ADMIN_EMAIL and ADMIN_PASSWORD to run', timeout: 60000 }, async (t) => {
+  const { page: fan } = await open(t);
+  await fan.goto(base);
+  await live(fan);
+  const { page, errors } = await open(t);
+  await page.goto(`${base}/#admin`);
+  await page.getByLabel('Email').fill(adminEmail);
+  await page.getByLabel('Password').fill(adminPassword);
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Manual', exact: true }).waitFor();
+  const { token } = await page.evaluate(() => JSON.parse(sessionStorage.getItem('krikbuzz-session')));
+  const call = async (method, path, body) => {
+    const response = await fetch(`${base}/api/matches/demo/${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  t.after(() => call('PATCH', 'control', { mode: 'automatic', intervalSeconds: 2 }));
+  await call('PATCH', 'control', { mode: 'manual' });
+  let ball;
+  do ({ ball } = await call('POST', 'simulate', { outcome: '1' })); while (!ball.score.completed || ball.score.inningsInMatch !== 2);
+
+  const start = page.getByRole('button', { name: 'Start match now' });
+  await start.waitFor();
+  await fan.locator('.result').waitFor();
+  await fan.getByText('The next match starts when the admin is ready.').waitFor();
+  assert.equal(await fan.getByRole('button', { name: 'Start match now' }).count(), 0, 'Fans must not see the start button');
+  assert.equal(await page.getByText('Bowl the next ball').count(), 0);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Horizontal scroll at ${width}px`);
+    await audit(page, `match finished at ${width}px`);
+    await page.screenshot({ path: fileURLToPath(new URL(`admin-finished-${width}.png`, screenshots)) });
+  }
+
+  await page.route('**/simulate', (route) => route.abort());
+  await start.click();
+  await page.getByText('Could not start the match').waitFor();
+  await page.unroute('**/simulate');
+  await start.click();
+  await start.waitFor({ state: 'detached' });
+  await fan.locator('.plates:not(.result)').waitFor();
+  const newest = Number(await fan.locator('.delivery-list li').first().getAttribute('data-seq'));
+  assert.equal(newest, ball.seq + 1, 'Starting the match bowls exactly one ball');
   assert.deepEqual(errors, []);
 });
 
@@ -259,7 +311,7 @@ test('the largest scores fit every phone', { timeout: 30000 }, async (t) => {
   await page.route('**/api/matches', async (route) => {
     const response = await route.fetch();
     const { matches } = await response.json();
-    await route.fulfill({ response, json: { matches: matches.map((match) => ({ ...match, score: { ...match.score, ...score, overs: '4.4' } })) } });
+    await route.fulfill({ response, json: { matches: matches.map((match) => ({ ...match, score: { ...match.score, ...score, overs: '4.4', target: null, completed: false } })) } });
   });
   await page.route('**/api/matches/demo/balls**', (route) => route.fulfill({ json: { balls: [] } }));
   for (const [runs, wickets] of [[8, 0], [48, 3], [48, 10], [188, 0], [188, 10]]) {
@@ -274,6 +326,66 @@ test('the largest scores fit every phone', { timeout: 30000 }, async (t) => {
       assert.ok(extra <= 0, `${runs}/${wickets} is ${extra}px too wide at ${width}px`);
     }
   }
+});
+
+test('a finished match shows the winner, both totals and a countdown', { timeout: 60000 }, async (t) => {
+  const { page, errors } = await open(t, { reducedMotion: 'no-preference' });
+  let score;
+  let nextMatchIn;
+  let socket;
+  await page.routeWebSocket(/\/ws\?/, (opened) => { socket = opened; });
+  const heartbeat = () => socket.send(JSON.stringify({ type: 'heartbeat', latestSeq: 0, nextMatchIn }));
+  await page.route('**/api/matches', async (route) => {
+    const response = await route.fetch();
+    const { matches } = await response.json();
+    await route.fulfill({ response, json: { matches: matches.map((match) => ({ ...match, latestSeq: 0, score: { ...match.score, ...score } })) } });
+  });
+  await page.route('**/api/matches/demo/balls**', (route) => route.fulfill({ json: { balls: [] } }));
+  const chase = { innings: 2, matchNumber: 1, inningsInMatch: 2, battingTeam: 'Chennai Strikers', battingShortName: 'CHE', bowlingTeam: 'Mumbai Meteors', bowlingShortName: 'MUM', overs: '5.0', legalBalls: 30, target: 45, completed: true };
+  const endings = [
+    [{ runs: 46, wickets: 3 }, 'Chennai Strikers won by 7 wickets', 'CHE', 'CHE won'],
+    [{ runs: 41, wickets: 10 }, 'Mumbai Meteors won by 3 runs', 'MUM', 'MUM won'],
+    [{ runs: 44, wickets: 5 }, 'Match tied', 'TIE', 'Match tied'],
+  ];
+  for (const [end, title, letters, short] of endings) {
+    score = { ...chase, ...end };
+    nextMatchIn = 45;
+    await page.addInitScript(() => localStorage.clear());
+    socket = undefined;
+    await page.goto(`${base}/?${letters}#match`);
+    await page.getByRole('heading', { name: title }).waitFor();
+    while (!socket) await page.waitForTimeout(50);
+    heartbeat();
+    await page.getByText('Next match starts in 0:45').waitFor();
+    assert.equal((await page.locator('.result b').allInnerTexts()).join(''), letters);
+    assert.deepEqual(await page.locator('.totals dd').allInnerTexts(), ['44', `${end.runs}/${end.wickets}`]);
+    assert.equal(await page.locator('.confetti').count(), letters === 'TIE' ? 0 : 1);
+    if (letters === 'CHE') {
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: fileURLToPath(new URL('winner-confetti-390.png', screenshots)) });
+      await page.waitForTimeout(3000);
+    }
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Horizontal scroll on ${title} at ${width}px`);
+      if (width === 390 || width === 1280) {
+        await page.waitForTimeout(width === 1280 && letters === 'CHE' ? 3200 : 1000);
+        heartbeat();
+        await audit(page, `${title} at ${width}px`);
+        await page.screenshot({ path: fileURLToPath(new URL(`winner-${letters}-${width}.png`, screenshots)) });
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [seconds, text] of [[null, 'The next match starts when the admin is ready.'], [0, 'The next match is about to start.']]) {
+      nextMatchIn = seconds;
+      heartbeat();
+      await page.getByText(text).waitFor();
+    }
+    await tab(page, 'Predict');
+    assert.equal(await page.locator('.mini-score span').last().innerText(), short);
+  }
+  assert.deepEqual(errors, []);
 });
 
 test('failed requests offer a retry that recovers', { timeout: 60000 }, async (t) => {
@@ -302,7 +414,7 @@ test('failed requests offer a retry that recovers', { timeout: 60000 }, async (t
   }
 });
 
-test('losing the connection keeps the score and catches up in order', { timeout: 60000 }, async (t) => {
+test('losing the connection keeps the score and catches up in order', { timeout: 120000 }, async (t) => {
   const { context, page } = await open(t);
   await page.goto(base);
   await live(page);
@@ -315,12 +427,12 @@ test('losing the connection keeps the score and catches up in order', { timeout:
   await page.waitForTimeout(5000);
   await context.setOffline(false);
   await live(page);
-  await page.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) >= seq + 2, stopped);
+  await page.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) >= seq + 2, stopped, nextBalls);
   const sequences = await page.locator('.delivery-list li').evaluateAll((items) => items.map((item) => Number(item.dataset.seq)));
   assert.deepEqual(sequences, sequences.map((_, index) => sequences[0] - index));
 });
 
-test('the last scorecard opens offline and catches up when back online', { timeout: 60000 }, async (t) => {
+test('the last scorecard opens offline and catches up when back online', { timeout: 120000 }, async (t) => {
   const { context, page } = await open(t);
   await page.goto(base);
   await live(page);
@@ -334,7 +446,7 @@ test('the last scorecard opens offline and catches up when back online', { timeo
   await offline.goto(base);
   await offline.getByText(/You’re offline\. Showing the last received score, saved \d/).waitFor();
   assert.equal(await offline.locator('.live-status').innerText(), 'Offline');
-  assert.match(await offline.locator('.plates').getAttribute('aria-label'), /^\d+ runs? for \d+ wickets? after \d\.\d overs$/);
+  assert.match(await offline.locator('.plates').getAttribute('aria-label'), /^\d+ runs? for \d+ wickets? after \d\.\d overs$| won by |^Match tied$/);
   const saved = Number(await offline.locator('.delivery-list li').first().getAttribute('data-seq'));
   await audit(offline, 'offline');
   await offline.screenshot({ path: fileURLToPath(new URL('offline.png', screenshots)) });
@@ -342,7 +454,7 @@ test('the last scorecard opens offline and catches up when back online', { timeo
 
   await context.setOffline(false);
   await live(offline);
-  await offline.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) > seq + 1, saved);
+  await offline.waitForFunction((seq) => Number(document.querySelector('.delivery-list li').dataset.seq) > seq + 1, saved, nextBalls);
   const sequences = await offline.locator('.delivery-list li').evaluateAll((items) => items.map((item) => Number(item.dataset.seq)));
   assert.deepEqual(sequences, sequences.map((_, index) => sequences[0] - index));
 });

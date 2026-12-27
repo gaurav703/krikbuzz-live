@@ -40,7 +40,7 @@ test('predictions require a session and valid fields', async () => {
   assert.equal((await request('/api/matches/missing/leaderboard')).status, 404);
 });
 
-test('an early prediction settles, updates connected fans and rejects repeats', { timeout: 60000 }, async (t) => {
+test('an early prediction settles, updates connected fans and rejects repeats', { timeout: 150000 }, async (t) => {
   const { token, user } = await signup();
   const url = new URL('/ws', base);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';

@@ -45,8 +45,9 @@ function disconnect(fan) {
   socket?.terminate();
 }
 
+// Allows for the one-minute break after a match.
 async function waitUntil(check, description) {
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + 85000;
   while (!check()) {
     if (failures.length) throw new Error(failures[0]);
     if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${description}`);

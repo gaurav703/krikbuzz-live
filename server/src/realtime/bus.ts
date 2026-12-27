@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { createClient } from 'redis';
 import type { Ball } from '../cricket/simulator.ts';
+import { readPulse } from '../db/control.ts';
 import type { Broadcast, MatchHub } from './hub.ts';
 
 const presenceMs = 5000;
@@ -71,6 +72,17 @@ export function createBus({ hub, pool, url, channel = 'krikbuzz:events' }: { hub
 
   // Any replica may pick up a match's AI jobs, so each one needs to know about fans elsewhere.
   const hasFans = (matchId: string) => hub.hasFans(matchId) || Date.now() - (watchedElsewhere.get(matchId) ?? 0) < presenceMs * 2.5;
+  // Reading a match over HTTP counts as watching it, so a visit restarts a finished match.
+  const visits = new Map<string, number>();
+  function noteVisit(matchId: string) {
+    if (Date.now() - (visits.get(matchId) ?? 0) < presenceMs) return;
+    visits.set(matchId, Date.now());
+    send({ kind: 'watching', matchId });
+  }
+  // Without Redis this replica can't see fans elsewhere, so it assumes there are some.
+  const isWatched = (matchId: string) => hasFans(matchId)
+    || Date.now() - (visits.get(matchId) ?? 0) < presenceMs * 2.5
+    || Boolean(publisher && !(publisher.isReady && subscriber?.isReady));
   const presence = setInterval(() => {
     for (const matchId of hub.matchIds()) send({ kind: 'watching', matchId });
   }, presenceMs);
@@ -83,8 +95,8 @@ export function createBus({ hub, pool, url, channel = 'krikbuzz:events' }: { hub
     try {
       for (const matchId of hub.matchIds()) {
         if (Date.now() - (lastBall.get(matchId) ?? 0) < quietMs) continue;
-        const { rows: [match] } = await pool.query<{ latest_seq: number }>('SELECT latest_seq FROM matches WHERE id = $1', [matchId]);
-        if (match) hub.catchUp(matchId, match.latest_seq);
+        const pulse = await readPulse(pool, matchId);
+        if (pulse) hub.catchUp(matchId, pulse.latestSeq, pulse.nextMatchIn);
       }
     } catch (error) {
       console.error('Match catch-up failed:', error instanceof Error ? error.message : 'Unknown error');
@@ -99,5 +111,5 @@ export function createBus({ hub, pool, url, channel = 'krikbuzz:events' }: { hub
     publisher?.destroy();
     subscriber?.destroy();
   }
-  return { publishBall, broadcast, hasFans, close };
+  return { publishBall, broadcast, hasFans, noteVisit, isWatched, close };
 }

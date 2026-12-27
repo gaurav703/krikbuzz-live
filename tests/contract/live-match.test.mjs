@@ -19,7 +19,8 @@ async function deliveriesSince(since) {
 test('automatic demo deliveries have ordered sequence numbers and matching score snapshots', async () => {
   const before = await snapshot();
   assert.ok(Number.isInteger(before.latestSeq));
-  const deadline = Date.now() + 5000;
+  // A finished match rests for up to a minute before the next one.
+  const deadline = Date.now() + 70000;
   let balls;
   do {
     await setTimeout(125);

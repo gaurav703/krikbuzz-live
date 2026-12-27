@@ -9,7 +9,7 @@ import { demoMatchId, initialInnings, scoreboard } from '../cricket/rules.ts';
 import { simulateDemoBall, type Ball, type PublishBall } from '../cricket/simulator.ts';
 import { authenticatedUser } from './auth.ts';
 
-export function matchRoutes(pool: Pool, publish: PublishBall, broadcast: Broadcast) {
+export function matchRoutes(pool: Pool, publish: PublishBall, broadcast: Broadcast, noteVisit: (matchId: string) => void) {
   const router = Router();
   router.use((_request, response, next) => {
     response.set('Cache-Control', 'no-store');
@@ -22,6 +22,7 @@ export function matchRoutes(pool: Pool, publish: PublishBall, broadcast: Broadca
       FROM matches m LEFT JOIN deliveries d ON d.match_id = m.id AND d.seq = m.latest_seq ORDER BY m.id
     `);
     const matches = rows.map((match) => ({ ...match, score: match.score ?? (match.id === demoMatchId ? scoreboard(initialInnings(), null) : null) }));
+    noteVisit(demoMatchId);
     response.json({ matches });
   });
 
@@ -35,6 +36,7 @@ export function matchRoutes(pool: Pool, publish: PublishBall, broadcast: Broadca
       response.status(404).json({ error: 'Match not found.' });
       return;
     }
+    noteVisit(request.params.id);
     const balls = await readBalls(pool, request.params.id, since);
     response.json({ balls });
   });

@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { settleOver } from '../db/predictions.ts';
-import { manualIdleMs, type MatchControl } from './control.ts';
+import { manualIdleMs, matchBreakMs, type MatchControl } from './control.ts';
 import { applyDelivery, ballsPerOver, demoMatchId, initialInnings, randomOutcome, type InningsState, type Outcome } from './rules.ts';
 
 // How often the simulator looks for a changed mode or interval.
@@ -13,7 +13,7 @@ type MatchRow = MatchControl & { latest_seq: number; last_delivery_at: Date | nu
 // `resumed` is set when an idle manual match has just gone back to automatic.
 type SimulationResult = ({ ball: Ball; settled: boolean } | { ball: null }) & { delay: number; resumed?: MatchControl };
 
-export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; outcome?: Outcome } = {}): Promise<SimulationResult> {
+export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; outcome?: Outcome; watched?: () => boolean } = {}): Promise<SimulationResult> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -24,10 +24,17 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; 
     );
     if (!match) throw new Error('The demo match is missing. Run the database migrations.');
     const { rows: [{ now }] } = await client.query<{ now: Date }>('SELECT clock_timestamp() AS now');
+    const { rows: [previous] } = await client.query<InningsState>(`
+      SELECT number, runs, wickets, legal_balls AS "legalBalls", completed,
+        striker_index AS striker, non_striker_index AS "nonStriker", free_hit AS "freeHit"
+      FROM innings WHERE match_id = $1 ORDER BY number DESC LIMIT 1
+    `, [demoMatchId]);
+    const matchOver = Boolean(previous?.completed) && previous.number % 2 === 0;
     let resumed: MatchControl | undefined;
     if (!options.manual) {
       const lastBallAt = match.last_delivery_at?.getTime() ?? 0;
-      let delay = match.intervalSeconds * 1000 - (now.getTime() - lastBallAt);
+      const pause = Math.max(match.intervalSeconds * 1000, matchOver ? matchBreakMs : 0);
+      let delay = pause - (now.getTime() - lastBallAt);
       if (match.mode === 'manual') {
         delay = manualIdleMs - (now.getTime() - Math.max(lastBallAt, match.manual_since?.getTime() ?? 0));
         if (delay <= 0) {
@@ -35,17 +42,13 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; 
           resumed = { mode: 'automatic', intervalSeconds: match.intervalSeconds };
         }
       }
-      if (delay > 0) {
+      // A finished match stays on its result until someone is there to see the next one.
+      if (delay > 0 || (matchOver && options.watched?.() === false)) {
         await client.query('COMMIT');
-        return { ball: null, delay: Math.min(delay, checkMs) };
+        return { ball: null, delay: delay > 0 ? Math.min(delay, checkMs) : checkMs, resumed };
       }
     }
 
-    const { rows: [previous] } = await client.query<InningsState>(`
-      SELECT number, runs, wickets, legal_balls AS "legalBalls", completed,
-        striker_index AS striker, non_striker_index AS "nonStriker", free_hit AS "freeHit"
-      FROM innings WHERE match_id = $1 ORDER BY number DESC LIMIT 1
-    `, [demoMatchId]);
     const state = previous && !previous.completed ? previous : initialInnings((previous?.number ?? 0) + 1);
     let target: number | null = null;
     if (state.number % 2 === 0) {
@@ -89,7 +92,7 @@ export async function simulateDemoBall(pool: Pool, options: { manual?: boolean; 
   }
 }
 
-export function startDemoSimulator(pool: Pool, publish: PublishBall, onResume: (control: MatchControl) => void) {
+export function startDemoSimulator(pool: Pool, publish: PublishBall, onResume: (control: MatchControl) => void, watched: () => boolean) {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> = Promise.resolve();
@@ -97,7 +100,7 @@ export function startDemoSimulator(pool: Pool, publish: PublishBall, onResume: (
   async function tick() {
     let delay = checkMs;
     try {
-      const result = await simulateDemoBall(pool);
+      const result = await simulateDemoBall(pool, { watched });
       delay = result.delay;
       if (result.resumed) onResume(result.resumed);
       if (result.ball) publish(demoMatchId, result.ball, result.settled);

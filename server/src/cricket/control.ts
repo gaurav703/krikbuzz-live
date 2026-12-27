@@ -4,6 +4,9 @@ export const intervalOptions: readonly number[] = [2, 3, 5, 10, 20, 30];
 // A forgotten manual match returns to automatic, so fans never find it frozen for long.
 export const manualIdleMs = 10 * 60 * 1000;
 
+// The pause after a finished match. Tests shorten it.
+export const matchBreakMs = (Number(process.env.MATCH_BREAK_SECONDS) || 60) * 1000;
+
 export type MatchControl = { mode: 'automatic' | 'manual'; intervalSeconds: number };
 
 const outcomes = new Map<unknown, Outcome>([
