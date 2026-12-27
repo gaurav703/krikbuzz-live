@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Ask } from './features/ask';
 import { Chat } from './features/chat';
-import { LiveMatch } from './features/live-match';
-import { Predictions } from './features/predictions';
+import { BallFeed, Board, ConnectionNotice, RunRate } from './features/live-match';
+import { Leaderboard, PredictCard, RecentPicks, usePredictions } from './features/predictions';
 import { Recap } from './features/recap';
 import { WicketAlerts } from './features/wicket-alerts';
+import { Icon } from './lib/icons';
 import { useLiveMatch } from './lib/live-feed';
+import { goTo, useDesktop, useRoute, type Route } from './lib/route';
 
 type Session = { token: string; user: { id: string; name: string; role: 'fan' | 'admin' } };
 const storageKey = 'krikbuzz-session';
@@ -15,20 +17,49 @@ function readSession(): Session | null {
   try { return value ? JSON.parse(value) : null; } catch { return null; }
 }
 
+function watchNetwork(changed: () => void) {
+  window.addEventListener('online', changed);
+  window.addEventListener('offline', changed);
+  return () => {
+    window.removeEventListener('online', changed);
+    window.removeEventListener('offline', changed);
+  };
+}
+
+const tabs = [{ route: 'match', label: 'Match' }, { route: 'predict', label: 'Predict' }, { route: 'chat', label: 'Chat' }, { route: 'ask', label: 'Ask' }] as const;
+const titles: Partial<Record<Route, string>> = { login: 'Log in', signup: 'Create account', account: 'Account', alerts: 'Wicket alerts' };
+
 export function App() {
   const live = useLiveMatch();
-  const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [session, setSession] = useState(readSession);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
-  // Signing in or out replaces the form, so keep keyboard focus in this section.
-  const accountHeading = useRef<HTMLHeadingElement>(null);
-  const focusAccount = useRef(false);
+  const online = useSyncExternalStore(watchNetwork, () => navigator.onLine);
+  const desktop = useDesktop();
+  const requested = useRoute();
+  const route = session && (requested === 'login' || requested === 'signup') ? 'account' : !session && requested === 'account' ? 'login' : requested;
+  const mode = route === 'login' ? 'login' : 'signup';
+  // On a wide screen the match is always visible, so the side panel opens on predictions.
+  const panel = desktop && route === 'match' ? 'predict' : route;
+  const title = titles[route];
+
+  // Remember the last tab, so signing in returns a fan to what they were doing.
+  const lastTab = useRef<Route>('match');
+  const screen = useRef<HTMLElement>(null);
+  const previous = useRef(route);
+  const focusScreen = useRef(false);
+  const expired = useRef(false);
   useEffect(() => {
-    if (focusAccount.current) accountHeading.current?.focus();
-    focusAccount.current = false;
-  }, [session]);
+    if (!titles[route]) lastTab.current = route;
+    if (previous.current === route) return;
+    previous.current = route;
+    if (!desktop) window.scrollTo(0, 0);
+    if (titles[route] || focusScreen.current) screen.current?.focus({ preventScroll: true });
+    focusScreen.current = false;
+    setError(expired.current ? 'Your session expired. Log in again.' : '');
+    expired.current = false;
+  }, [route, desktop]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,8 +79,9 @@ export function App() {
       }
       const signedIn = { token: result.token, user: result.user };
       sessionStorage.setItem(storageKey, JSON.stringify(signedIn));
-      focusAccount.current = true;
       setSession(signedIn);
+      focusScreen.current = true;
+      goTo(lastTab.current === 'match' ? 'predict' : lastTab.current);
     } catch {
       setError('Could not reach the server. Try again in a moment.');
     } finally {
@@ -60,8 +92,8 @@ export function App() {
   function expireSession() {
     sessionStorage.removeItem(storageKey);
     setSession(null);
-    setMode('login');
-    setError('Your session expired. Log in again.');
+    expired.current = true;
+    goTo('login');
   }
 
   async function signOut() {
@@ -75,7 +107,7 @@ export function App() {
       });
       if (!response.ok) throw new Error('Sign out failed');
       sessionStorage.removeItem(storageKey);
-      focusAccount.current = true;
+      focusScreen.current = true;
       setSession(null);
     } catch {
       setError('Could not sign out. Try again in a moment.');
@@ -84,44 +116,86 @@ export function App() {
     }
   }
 
+  const predictions = usePredictions({ live, session, onSessionExpired: expireSession });
+  const place = predictions.leaderboard?.find(({ userId }) => userId === session?.user.id);
+  const status = live.connection === 'live' ? 'Live' : live.connection === 'loading' ? 'Connecting' : online ? 'Reconnecting' : 'Offline';
+
   return (
-    <main>
-      <header>
-        <a className="brand" href="/">Krikbuzz <span>Live</span></a>
-        <a href="#account">{session ? 'Account' : 'Log in'}</a>
+    <div className="app">
+      <header className="top">
+        <a className="brand" href="#match">Krikbuzz Live</a>
+        <span className="live-status" data-connection={live.connection} role="status">{status}</span>
+        <a className="top-link" href="#alerts"><Icon name="bell" /><span>Wicket alerts</span></a>
+        <a className="top-link" href={session ? '#account' : '#login'}>
+          {session ? <b className="avatar" aria-hidden="true">{session.user.name.slice(0, 1).toUpperCase()}</b> : <Icon name="user" />}
+          <span>{session ? 'Account' : 'Log in'}</span>
+        </a>
       </header>
-      <LiveMatch live={live} />
-      <div className="panel-grid">
-        <Recap live={live} />
-        <WicketAlerts />
-      </div>
-      <Predictions live={live} session={session} onSessionExpired={expireSession} />
-      <div className="panel-grid">
-        <Chat live={live} session={session} onSessionExpired={expireSession} />
-        <Ask />
-      </div>
-      <section className="panel" id="account" aria-labelledby="auth-heading">
-        <h2 id="auth-heading" ref={accountHeading} tabIndex={-1}>{session ? `Welcome, ${session.user.name}` : mode === 'signup' ? 'Create a fan account' : 'Log in'}</h2>
-        {session ? (
-          <>
-            {error && <p className="error" role="alert">{error}</p>}
-            <button type="button" disabled={pending} onClick={signOut}>{pending ? 'Please wait…' : 'Sign out'}</button>
-          </>
-        ) : (
-          <>
-            <form key={mode} onSubmit={submit}>
-              {mode === 'signup' && <label>Name<input name="name" autoComplete="name" maxLength={80} required /></label>}
-              <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-              <label>Password<input name="password" type="password" minLength={12} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required /></label>
-              {error && <p className="error" role="alert">{error}</p>}
-              <button type="submit" disabled={pending}>{pending ? 'Please wait…' : mode === 'signup' ? 'Sign up' : 'Log in'}</button>
-            </form>
-            <button type="button" className="switch" disabled={pending} onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setError(''); }}>
-              {mode === 'signup' ? 'Already have an account? Log in' : 'Create an account'}
-            </button>
-          </>
-        )}
-      </section>
-    </main>
+      <main>
+        <Board live={live} desktop={desktop} mode={desktop || route === 'match' ? 'full' : title ? 'hidden' : 'mini'} />
+        <ConnectionNotice live={live} online={online} />
+        <div className="columns">
+          <div className="match-body" hidden={!desktop && route !== 'match'} {...(desktop && { role: 'region', 'aria-label': 'Match details', tabIndex: 0 })}>
+            {!desktop && route === 'match' && <PredictCard state={predictions} />}
+            <BallFeed live={live} />
+            <div className="facts"><Recap live={live} /><RunRate score={live.feed?.score} /></div>
+          </div>
+          <div className="side">
+            {title
+              ? <a className="back" href={`#${lastTab.current}`}><Icon name="back" />{desktop ? 'Back' : title}</a>
+              : null}
+            <nav className="tabs" aria-label="Sections" data-hidden={Boolean(title)}>
+              {tabs.filter((tab) => !desktop || tab.route !== 'match').map((tab) => (
+                <a key={tab.route} href={`#${tab.route}`} aria-current={tab.route === panel ? 'page' : undefined}><Icon name={tab.route} />{tab.label}</a>
+              ))}
+            </nav>
+            <section className="screen" data-screen={panel} ref={screen} tabIndex={-1} aria-label={title ?? tabs.find((tab) => tab.route === panel)?.label} hidden={panel === 'match'}>
+              {panel === 'predict' && (
+                <div className="stack">
+                  <PredictCard state={predictions} />
+                  <RecentPicks state={predictions} />
+                  <Leaderboard state={predictions} />
+                </div>
+              )}
+              {/* Chat, questions and alerts stay mounted, so drafts and subscriptions survive a tab change. */}
+              <div hidden={panel !== 'chat'} className="fill"><Chat live={live} session={session} active={panel === 'chat'} onSessionExpired={expireSession} /></div>
+              <div hidden={panel !== 'ask'} className="fill"><Ask /></div>
+              {(panel === 'login' || panel === 'signup') && (
+                <form key={mode} className="account-form" onSubmit={submit}>
+                  <h2>{mode === 'signup' ? 'Create your account' : 'Log in'}</h2>
+                  {mode === 'signup' && <p className="muted">Predict overs, climb the leaderboard and join the chat.</p>}
+                  {mode === 'signup' && <div><label htmlFor="name">Name</label><input id="name" name="name" autoComplete="name" maxLength={80} aria-describedby="name-help" required /><p className="muted" id="name-help">Shown on the leaderboard and in chat</p></div>}
+                  <div><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>
+                  <div>
+                    <label htmlFor="password">Password</label>
+                    <input id="password" name="password" type="password" minLength={12} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} aria-describedby={mode === 'signup' ? 'password-help' : undefined} required />
+                    {mode === 'signup' && <p className="muted" id="password-help">At least 12 characters</p>}
+                  </div>
+                  {error && <p className="error" role="alert">{error}</p>}
+                  <button type="submit" className="button" disabled={pending}>{pending ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Log in'}</button>
+                  <p className="switch-form">{mode === 'signup' ? 'Already have an account?' : 'New here?'} <a href={mode === 'signup' ? '#login' : '#signup'}>{mode === 'signup' ? 'Log in' : 'Create account'}</a></p>
+                </form>
+              )}
+              <div className="stack" hidden={panel !== 'account' && panel !== 'alerts'}>
+                {session && panel === 'account' && (
+                  <div className="profile">
+                    <b className="avatar" aria-hidden="true">{session.user.name.slice(0, 1).toUpperCase()}</b>
+                    <div><h2>{session.user.name}</h2><p className="muted">{place ? `Rank ${place.rank}, ${place.points} points` : 'Not in the top 20 yet'}</p></div>
+                  </div>
+                )}
+                <WicketAlerts />
+                {session && panel === 'account' && (
+                  <>
+                    <RecentPicks state={predictions} />
+                    {error && <p className="error" role="alert">{error}</p>}
+                    <button type="button" className="button secondary" disabled={pending} onClick={signOut}>{pending ? 'Please wait…' : 'Sign out'}</button>
+                  </>
+                )}
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }

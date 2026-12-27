@@ -33,12 +33,15 @@ async function open(t, options = {}) {
 
 const live = (page) => page.locator('.live-status[data-connection="live"]').waitFor();
 
+const tab = (page, name) => page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).click();
+
 async function signUp(page) {
+  await page.goto(`${base}/#signup`);
   await page.getByLabel('Name').fill('Browser check');
   await page.getByLabel('Email').fill(`e2e-${randomUUID()}@example.test`);
   await page.getByLabel('Password').fill(randomUUID());
   await page.keyboard.press('Enter');
-  await page.getByRole('heading', { name: 'Welcome, Browser check' }).waitFor();
+  await page.getByRole('link', { name: 'Account', exact: true }).waitFor();
 }
 
 async function audit(page, label) {
@@ -48,24 +51,33 @@ async function audit(page, label) {
   assert.deepEqual(violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target).join(', ')}`), [], label);
 }
 
-test('guest and signed-in pages pass the accessibility audit and fit small screens', { timeout: 60000 }, async (t) => {
+test('guest and signed-in pages pass the accessibility audit and fit small screens', { timeout: 90000 }, async (t) => {
   const { page, errors } = await open(t);
   await page.goto(base);
   await live(page);
-  await page.locator('.leaderboard, .panel p').first().waitFor();
-  await audit(page, 'guest');
-  await signUp(page);
-  await page.getByRole('textbox', { name: 'Message' }).waitFor();
-  await audit(page, 'signed in');
-  for (const width of [320, 390, 768, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Horizontal scroll at ${width}px`);
-    await page.screenshot({ path: fileURLToPath(new URL(`page-${width}.png`, screenshots)), fullPage: true });
+  await page.locator('.delivery-list li').first().waitFor();
+  async function check(screens, label) {
+    for (const screen of screens) {
+      await page.evaluate((hash) => { location.hash = hash; }, screen);
+      for (const width of [320, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        // Crossing the desktop breakpoint swaps some controls, so let React finish first.
+        await page.waitForTimeout(150);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Horizontal scroll on ${screen} at ${width}px`);
+        if (width === 390 || width === 1280) {
+          await page.waitForTimeout(300);
+          await audit(page, `${label} ${screen} at ${width}px`);
+          await page.screenshot({ path: fileURLToPath(new URL(`${label}-${screen}-${width}.png`, screenshots)) });
+        }
+        const small = await page.locator('button:visible, input:visible, nav a:visible, .button:visible').evaluateAll((items) => items
+          .filter((item) => item.getBoundingClientRect().height < 43.5).map((item) => item.textContent || item.tagName));
+        assert.deepEqual(small, [], `Tap targets under 44px on ${screen} at ${width}px`);
+      }
+    }
   }
-  await page.setViewportSize({ width: 390, height: 844 });
-  const small = await page.locator('button:visible, input:visible').evaluateAll((items) => items
-    .filter((item) => item.getBoundingClientRect().height < 43.5).map((item) => item.textContent || item.tagName));
-  assert.deepEqual(small, [], 'Tap targets under 44px');
+  await check(['match', 'predict', 'chat', 'ask', 'signup', 'login', 'alerts'], 'guest');
+  await signUp(page);
+  await check(['match', 'predict', 'chat', 'ask', 'account'], 'fan');
   assert.deepEqual(errors, []);
 });
 
@@ -86,6 +98,10 @@ test('keyboard alone can sign up, predict and ask', { timeout: 60000 }, async (t
   }
   await tabTo(/^Log in$/);
   await page.keyboard.press('Enter');
+  await page.getByRole('heading', { name: 'Log in' }).waitFor();
+  await tabTo(/^Create account$/);
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { name: 'Create your account' }).waitFor();
   await tabTo(/^Name$/);
   await page.keyboard.type('Browser check');
   await page.keyboard.press('Tab');
@@ -93,17 +109,22 @@ test('keyboard alone can sign up, predict and ask', { timeout: 60000 }, async (t
   await page.keyboard.press('Tab');
   await page.keyboard.type(randomUUID());
   await page.keyboard.press('Enter');
-  await page.getByRole('heading', { name: 'Welcome, Browser check' }).waitFor();
-  assert.equal(await focused(), 'Welcome, Browser check');
+  await page.getByRole('heading', { name: 'Leaderboard' }).waitFor();
+  // Signing in opens predictions and moves focus there.
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Predict');
 
   await page.getByRole('group', { name: /Runs in over/ }).getByRole('button', { name: '6–10' }).and(page.locator(':enabled')).waitFor();
-  await tabTo(/^6–10$/);
+  await tabTo(/^6–10/);
   const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
   assert.notEqual(outline, 'none', 'Focus is not visible');
   await page.keyboard.press('Enter');
   await page.getByText('You picked').waitFor();
   assert.match(await focused(), /^You picked 6–10 runs/);
 
+  // The tabs come before the screen, so go back to them.
+  for (let press = 0; press < 40 && await focused() !== 'Ask'; press++) await page.keyboard.press('Shift+Tab');
+  assert.equal(await focused(), 'Ask');
+  await page.keyboard.press('Enter');
   await tabTo(/^Who is the top scorer\?$/);
   await page.keyboard.press('Enter');
   await page.locator('.answer').waitFor();
@@ -117,16 +138,24 @@ test('failed requests offer a retry that recovers', { timeout: 60000 }, async (t
   await page.route('**/api/matches**', (route) => failing ? route.fulfill({ status: 500, json: { error: 'Test failure' } }) : route.continue());
   await page.goto(base);
   await page.getByText('Couldn’t load the score').waitFor();
+  await audit(page, 'match error');
+  await tab(page, 'Predict');
   await page.getByText('Couldn’t load the leaderboard').waitFor();
+  await audit(page, 'predict error');
+  await tab(page, 'Chat');
   await page.getByText('Couldn’t load the chat').waitFor();
-  await audit(page, 'errors');
+  await audit(page, 'chat error');
+  await tab(page, 'Ask');
   await page.getByRole('button', { name: 'Who is the top scorer?' }).click();
   await page.getByText('Test failure').waitFor();
   failing = false;
   // The score also retries by itself, so its button may already be gone.
   await page.getByRole('button', { name: 'Retry now' }).click({ timeout: 2000 }).catch(() => {});
   await live(page);
-  await page.getByText('Couldn’t load', { exact: false }).first().waitFor({ state: 'detached' });
+  for (const name of ['Match', 'Predict', 'Chat']) {
+    await tab(page, name);
+    await page.waitForFunction(() => !document.body.innerText.includes('Couldn’t load'));
+  }
 });
 
 test('losing the connection keeps the score and catches up in order', { timeout: 60000 }, async (t) => {
@@ -138,7 +167,7 @@ test('losing the connection keeps the score and catches up in order', { timeout:
   await context.setOffline(true);
   await page.getByText('Showing the last received score', { exact: false }).waitFor();
   const stopped = await newest();
-  assert.ok(await page.locator('.score-value').isVisible());
+  assert.ok(await page.locator('.plates').isVisible());
   await page.waitForTimeout(5000);
   await context.setOffline(false);
   await live(page);
@@ -161,7 +190,7 @@ test('the last scorecard opens offline and catches up when back online', { timeo
   await offline.goto(base);
   await offline.getByText(/You’re offline\. Showing the last received score, saved \d/).waitFor();
   assert.equal(await offline.locator('.live-status').innerText(), 'Offline');
-  assert.match(await offline.locator('.score-value').innerText(), /^\d+\/\d+$/);
+  assert.match(await offline.locator('.plates').getAttribute('aria-label'), /^\d+ runs? for \d+ wickets? after \d\.\d overs$/);
   const saved = Number(await offline.locator('.delivery-list li').first().getAttribute('data-seq'));
   await audit(offline, 'offline');
   await offline.screenshot({ path: fileURLToPath(new URL('offline.png', screenshots)) });
@@ -206,7 +235,7 @@ test('spoken questions are reviewed before sending', { timeout: 30000 }, async (
     window.SpeechRecognition = FakeRecognition;
     window.webkitSpeechRecognition = FakeRecognition;
   });
-  await page.goto(base);
+  await page.goto(`${base}/#ask`);
   const question = page.getByRole('textbox', { name: 'Your question' });
   await page.getByRole('button', { name: 'Speak' }).click();
   await page.getByText('Listening…').waitFor();
@@ -214,7 +243,7 @@ test('spoken questions are reviewed before sending', { timeout: 30000 }, async (
     window.speech[0].onresult({ results: [[{ transcript: 'who is the ' }], [{ transcript: 'top scorer' }]] });
     window.speech[0].stop();
   });
-  await page.getByText('Check the question above').waitFor();
+  await page.getByText('Check your question').waitFor();
   assert.equal(await question.inputValue(), 'who is the top scorer');
   assert.equal(await page.locator('.answer').count(), 0, 'Sent without review');
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
@@ -233,7 +262,7 @@ test('spoken questions are reviewed before sending', { timeout: 30000 }, async (
 test('browsers without voice input can still type', { timeout: 30000 }, async (t) => {
   const { page } = await open(t);
   await page.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; });
-  await page.goto(base);
+  await page.goto(`${base}/#ask`);
   await page.getByText('Voice input isn’t supported in this browser').waitFor();
   assert.equal(await page.getByRole('button', { name: 'Speak' }).count(), 0);
   assert.ok(await page.getByRole('textbox', { name: 'Your question' }).isEditable());

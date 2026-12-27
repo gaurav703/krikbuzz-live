@@ -37,6 +37,10 @@ The public app serves React and the HTTP API from one origin. PostgreSQL stores 
 4. Live sockets receive each new ball directly. A gap in server notifications triggers another history read. The hub pings clients every 15 seconds and drops stalled sockets or connections that exceed the 512 KiB output buffer limit.
 5. The browser ignores repeats, uses the HTTP history endpoint to repair unexpected gaps, and retries closed or silent sockets with exponential backoff and jitter. The last score stays visible while reconnecting.
 
+## Web interface
+
+The app is one page. The address hash picks the screen (`#match`, `#predict`, `#chat`, `#ask`, `#login`, `#signup`, `#account`, `#alerts`), so links, reloads and the Back button work without a router. Below 1024 px each screen fills the page, with tabs at the bottom and the score at the top. On wider screens the match stays visible and the other screens open in a side panel. The match, chat, questions and alerts stay mounted when hidden, so changing tabs keeps drafts, answers and subscriptions. Fonts come from Google Fonts, with system fonts as the fallback offline.
+
 ## Predictions and leaderboard
 
 1. A submission takes a shared lock on the match row, then reads the latest delivery to check that the over hasn’t started. The simulator takes an exclusive lock on the same row, so an over cannot begin while a prediction is being accepted. Fans don’t block each other. The primary key rejects duplicates.

@@ -1,108 +1,189 @@
-import { useSyncExternalStore } from 'react';
 import type { Ball, LiveMatchState, Score } from '../lib/live-feed';
 
+const count = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'}`;
+const runsFrom = (ball: Ball) => ball.batRuns + ball.extras;
+const isLegal = (ball: Ball) => !ball.extraType;
+
+export function legalBallsInOver(balls: Ball[], last: Ball) {
+  return balls.filter((ball) => ball.innings === last.innings && ball.over === last.over && isLegal(ball)).length;
+}
+
 function ballText(ball: Ball) {
-  const total = ball.batRuns + ball.extras;
-  if (ball.wicket) return 'Wicket';
-  if (ball.extraType === 'wide') return 'Wide · 1 extra';
-  if (ball.extraType === 'no-ball') return `No-ball · ${total} ${total === 1 ? 'run' : 'runs'}`;
+  const total = runsFrom(ball);
+  if (ball.wicket) return `${ball.batter} is out`;
+  if (ball.extraType === 'wide') return 'Wide, 1 extra';
+  if (ball.extraType === 'no-ball') return `No-ball, ${count(total, 'run')}`;
   if (total === 0) return 'Dot ball';
   if (total === 4) return 'Four';
   if (total === 6) return 'Six';
-  return `${total} ${total === 1 ? 'run' : 'runs'}`;
+  return count(total, 'run');
 }
 
-function chaseStatus(score: Score) {
-  if (score.target === null) return score.completed ? `${score.battingTeam} finished on ${score.runs}.` : 'First innings in progress';
-  if (score.runs >= score.target) return `${score.battingTeam} won by ${10 - score.wickets} wickets.`;
-  if (score.completed) {
-    if (score.runs === score.target - 1) return 'Match tied.';
-    const margin = score.target - 1 - score.runs;
-    return `${score.bowlingTeam} won by ${margin} ${margin === 1 ? 'run' : 'runs'}.`;
+function BallMarker({ ball }: { ball: Ball }) {
+  const kind = ball.wicket ? 'wicket' : ball.extraType ? 'extra' : ball.batRuns === 6 ? 'six' : ball.batRuns === 4 ? 'four' : ball.batRuns ? 'runs' : 'dot';
+  const text = ball.wicket ? 'W' : ball.extraType === 'wide' ? 'Wd' : ball.extraType === 'no-ball' ? 'Nb' : ball.batRuns;
+  return <span className="ball" data-kind={kind} aria-hidden="true">{text}</span>;
+}
+
+// `need` is set only while a chase is on.
+function describe(score: Score) {
+  const { battingTeam, bowlingTeam, runs, wickets, target } = score;
+  if (target === null) {
+    return score.completed
+      ? { title: `${battingTeam} finished on ${runs}/${wickets}`, detail: `${bowlingTeam} need ${runs + 1} to win` }
+      : { title: battingTeam, detail: `Batting first against ${bowlingTeam}` };
   }
-  const needed = score.target - score.runs;
+  if (runs >= target) return { title: `${battingTeam} won by ${count(10 - wickets, 'wicket')}`, detail: 'The next match starts shortly.' };
+  if (score.completed) {
+    const margin = target - 1 - runs;
+    return { title: margin ? `${bowlingTeam} won by ${count(margin, 'run')}` : 'Match tied', detail: 'The next match starts shortly.' };
+  }
+  const needed = target - runs;
   const remaining = score.maxOvers * 6 - score.legalBalls;
-  return `Need ${needed} ${needed === 1 ? 'run' : 'runs'} from ${remaining} ${remaining === 1 ? 'ball' : 'balls'}`;
-}
-
-function watchNetwork(changed: () => void) {
-  window.addEventListener('online', changed);
-  window.addEventListener('offline', changed);
-  return () => {
-    window.removeEventListener('online', changed);
-    window.removeEventListener('offline', changed);
+  return {
+    title: battingTeam,
+    detail: `Chasing ${target} against ${bowlingTeam}`,
+    need: `${count(needed, 'run')} from ${count(remaining, 'ball')}`,
+    short: `${needed} from ${remaining}`,
   };
 }
-const formatTime = (time: number) => new Date(time).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 // Screen readers hear wickets and results. Reading out every ball would drown the page.
 function announcement(ball: Ball | undefined) {
   if (!ball) return '';
   const { score } = ball;
-  if (score.completed) return `Innings over. ${score.battingTeam} ${score.runs} for ${score.wickets}. ${chaseStatus(score)}`;
+  const { title, detail } = describe(score);
+  if (score.completed) return `Innings over. ${title}. ${detail}`;
   return ball.wicket ? `Wicket. ${ball.batter} is out. ${score.battingTeam} ${score.runs} for ${score.wickets}.` : '';
 }
 
-export function LiveMatch({ live }: { live: LiveMatchState }) {
-  const { feed, connection, retryNow } = live;
-  const online = useSyncExternalStore(watchNetwork, () => navigator.onLine);
-  const score = feed?.score;
-
+function Plate({ label, value }: { label: string; value: string }) {
+  // Changing the key replays the short drop, like a new plate being hung.
+  const digits = label === 'Runs' ? [...value] : [value];
   return (
-    <section className="live-match" aria-labelledby="match-heading">
-      <div className="match-heading">
-        <h1 id="match-heading">Demo match</h1>
-        <span className="live-status" data-connection={connection} role="status">
-          {connection === 'live' ? 'Live' : connection === 'loading' ? 'Connecting' : online ? 'Reconnecting' : 'Offline'}
-        </span>
+    <div className="plate">
+      <span>{label}</span>
+      <div>{digits.map((digit, index) => <b key={`${index}:${digit}`}>{digit}</b>)}</div>
+    </div>
+  );
+}
+
+function ThisOver({ balls }: { balls: Ball[] }) {
+  const last = balls.at(-1);
+  if (!last) return null;
+  const over = balls.filter((ball) => ball.innings === last.innings && ball.over === last.over);
+  const left = Math.max(0, 6 - over.filter(isLegal).length);
+  return (
+    <div className="this-over">
+      <p>Over {last.over}, {last.bowler} bowling</p>
+      <div className="balls" role="img" aria-label={`This over: ${over.map(ballText).join(', ')}`}>
+        {over.map((ball) => <BallMarker key={ball.seq} ball={ball} />)}
+        {Array.from({ length: left }, (_, index) => <span key={index} className="ball" data-kind="empty" />)}
       </div>
+    </div>
+  );
+}
+
+export type BoardMode = 'full' | 'mini' | 'hidden';
+
+export function Board({ live, mode, desktop }: { live: LiveMatchState; mode: BoardMode; desktop: boolean }) {
+  const { feed, connection } = live;
+  const score = feed?.score;
+  const status = score && describe(score);
+  const title = status ? (status.need && desktop ? `${status.title} need ${status.need}` : status.title) : 'Demo match';
+  return (
+    <section className={mode === 'hidden' ? undefined : 'board'} data-mode={mode} aria-labelledby="match-heading">
       <p className="visually-hidden" role="status">{announcement(feed?.balls.at(-1))}</p>
-      {!score && connection !== 'retrying' && <p className="score-message">Loading the live score…</p>}
-      {connection === 'retrying' && (
-        <p className="score-message">
-          {feed ? `${online ? 'Reconnecting.' : 'You’re offline.'} Showing the last received score, saved ${formatTime(feed.savedAt)}. ` : 'Couldn’t load the score. Retrying automatically. '}
-          <button type="button" className="switch" onClick={retryNow}>Retry now</button>
+      <div className={mode === 'full' ? 'board-title' : 'visually-hidden'}>
+        <h1 id="match-heading">{title}</h1>
+        <p>{status?.detail ?? (connection === 'retrying' ? 'The score will appear when the connection returns.' : 'Loading the live score…')}</p>
+      </div>
+      {score && mode === 'full' && (
+        <>
+          <div className="plates" role="img" aria-label={`${count(score.runs, 'run')} for ${count(score.wickets, 'wicket')} after ${score.overs} overs`}>
+            <Plate label="Runs" value={String(score.runs)} />
+            <Plate label="Wickets" value={String(score.wickets)} />
+            <Plate label="Overs" value={score.overs} />
+          </div>
+          {status?.need && !desktop && <p className="need">Need {status.need}</p>}
+          <ThisOver balls={feed.balls} />
+        </>
+      )}
+      {score && mode === 'mini' && (
+        <p className="mini-score">
+          <span><strong>{score.battingShortName} {score.runs}/{score.wickets}</strong> {score.overs} overs</span>
+          <span>{status?.short ?? `Run rate ${score.runRate.toFixed(2)}`}</span>
         </p>
       )}
-      {score && (
-        <>
-          <div className="scorecard">
-            <p className="match-context">Match {score.matchNumber} · Innings {score.inningsInMatch}</p>
-            <p className="matchup">{score.battingTeam} <span>vs</span> {score.bowlingTeam}</p>
-            <div className="score-line">
-              <span className="team-code" aria-label={score.battingTeam}>{score.battingShortName}</span>
-              <strong className="score-value" aria-label={`${score.runs} runs for ${score.wickets} wickets`}>{score.runs}<span>/{score.wickets}</span></strong>
-            </div>
-            <dl className="match-stats">
-              <div><dt>Overs</dt><dd>{score.overs} <span>/ {score.maxOvers}</span></dd></div>
-              <div><dt>Run rate</dt><dd>{score.runRate.toFixed(2)}</dd></div>
-              {score.target !== null && <div><dt>Target</dt><dd>{score.target}</dd></div>}
-            </dl>
-            <p className="chase-status">{chaseStatus(score)}</p>
-          </div>
-          <div className="deliveries">
-            <h2>Ball by ball</h2>
-            {!feed.balls.length && <p className="score-message">Waiting for the first delivery.</p>}
-            <ol className="delivery-list" reversed tabIndex={0} aria-label="Recent deliveries, newest first">
-              {[...feed.balls].reverse().map((ball) => (
+    </section>
+  );
+}
+
+const formatTime = (time: number) => new Date(time).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+export function ConnectionNotice({ live, online }: { live: LiveMatchState; online: boolean }) {
+  const { feed, connection, retryNow } = live;
+  if (connection !== 'retrying') return null;
+  return (
+    <div className="notice">
+      <p>{feed ? `${online ? 'Reconnecting.' : 'You’re offline.'} Showing the last received score, saved ${formatTime(feed.savedAt)}.` : 'Couldn’t load the score. Retrying automatically.'}</p>
+      <button type="button" className="link" onClick={retryNow}>Retry now</button>
+    </div>
+  );
+}
+
+export function BallFeed({ live }: { live: LiveMatchState }) {
+  const { feed } = live;
+  if (!feed) return null;
+  const overs: Ball[][] = [];
+  for (const ball of feed.balls) {
+    const current = overs.at(-1)?.[0];
+    if (current && current.innings === ball.innings && current.over === ball.over) overs.at(-1)!.push(ball);
+    else overs.push([ball]);
+  }
+  return (
+    <section className="feed" aria-labelledby="feed-heading">
+      <h2 id="feed-heading" className="visually-hidden">Ball by ball</h2>
+      {!overs.length && <p className="muted">Waiting for the first delivery.</p>}
+      {overs.map((balls, index) => {
+        const [first] = balls;
+        const runs = count(balls.reduce((sum, ball) => sum + runsFrom(ball), 0), 'run');
+        const open = index === overs.length - 1 && balls.filter(isLegal).length < 6 && !feed.score.completed;
+        return (
+          <section key={`${first.innings}-${first.over}`} className="over">
+            <header>
+              <h3>{first.innings === feed.score.innings ? '' : `${first.score.battingTeam}, `}{first.innings === feed.score.innings ? 'Over' : 'over'} {first.over}</h3>
+              {/* The oldest over may be cut short by the history limit, so its total would be wrong. */}
+              <span>{index === 0 && overs.length > 1 ? `${first.bowler} bowling` : open ? `${runs} so far` : `${runs}, ${first.bowler} bowling`}</span>
+            </header>
+            <ol className="delivery-list" reversed>
+              {[...balls].reverse().map((ball) => (
                 <li key={ball.seq} data-seq={ball.seq}>
-                  <span className="delivery-marker" data-wicket={ball.wicket} aria-hidden="true">
-                    {ball.wicket ? 'W' : ball.extraType === 'wide' ? 'Wd' : ball.extraType === 'no-ball' ? 'Nb' : ball.batRuns}
-                  </span>
-                  <div className="delivery-detail">
+                  <BallMarker ball={ball} />
+                  <div>
                     <strong>{ballText(ball)}</strong>
                     <span>{ball.commentary ?? `${ball.bowler} to ${ball.batter}`}</span>
                   </div>
-                  <div className="delivery-score">
-                    <strong>{ball.score.battingShortName} {ball.score.runs}/{ball.score.wickets}</strong>
-                    <span>{ball.score.overs} overs</span>
-                  </div>
+                  <span className="after">{ball.score.runs}/{ball.score.wickets}</span>
                 </li>
               ))}
             </ol>
-          </div>
-        </>
-      )}
+          </section>
+        );
+      }).reverse()}
+    </section>
+  );
+}
+
+export function RunRate({ score }: { score: Score | undefined }) {
+  if (!score) return null;
+  const remaining = score.maxOvers * 6 - score.legalBalls;
+  const chasing = score.target !== null && !score.completed && score.runs < score.target && remaining > 0;
+  return (
+    <section className="fact" aria-labelledby="rate-heading">
+      <h2 id="rate-heading">Run rate</h2>
+      <p className="figure">{score.runRate.toFixed(2)}</p>
+      {chasing && <p className="muted">{score.battingTeam} need {((score.target! - score.runs) * 6 / remaining).toFixed(2)} an over from here.</p>}
     </section>
   );
 }

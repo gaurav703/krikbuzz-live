@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../lib/icons';
 import type { Ball, LeaderboardEntry, LiveMatchState, Score } from '../lib/live-feed';
+import { legalBallsInOver } from './live-match';
 
 const buckets = [{ value: '0-5', label: '0–5' }, { value: '6-10', label: '6–10' }, { value: '11+', label: '11+' }];
 const labelFor = (bucket: string) => buckets.find(({ value }) => value === bucket)?.label ?? bucket;
@@ -20,7 +22,16 @@ function resultText({ points, voided }: Prediction) {
   return `${points} points`;
 }
 
-export function Predictions({ live, session, onSessionExpired }: Props) {
+function lockText(balls: Ball[], target: { innings: number }) {
+  const last = balls.at(-1);
+  if (!last || last.innings !== target.innings) return 'Locks when the innings starts';
+  const left = 6 - legalBallsInOver(balls, last);
+  return left > 0 ? `Locks in ${left} ${left === 1 ? 'ball' : 'balls'}` : 'Locks on the next ball';
+}
+
+export type PredictionState = ReturnType<typeof usePredictions>;
+
+export function usePredictions({ live, session, onSessionExpired }: Props) {
   const { feed, connection, settlement } = live;
   const token = session?.token;
   const [predictions, setPredictions] = useState<Prediction[]>();
@@ -30,7 +41,7 @@ export function Predictions({ live, session, onSessionExpired }: Props) {
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const picked = useRef<HTMLParagraphElement>(null);
+  const picked = useRef<HTMLHeadingElement>(null);
   const focusPick = useRef(false);
   const expired = useRef(onSessionExpired);
   expired.current = onSessionExpired;
@@ -113,68 +124,96 @@ export function Predictions({ live, session, onSessionExpired }: Props) {
     }
   }
 
+  return {
+    target, chosen, predictions, predictionsFailed, leaderboard, leaderboardFailed, pending, error, picked, connected, submit,
+    signedIn: Boolean(session),
+    userId: session?.user.id,
+    lock: feed && target ? lockText(feed.balls, target) : '',
+    retry: () => setReload((count) => count + 1),
+  };
+}
+
+export function PredictCard({ state }: { state: PredictionState }) {
+  const { target, chosen, predictions, predictionsFailed, pending, error, picked, connected, submit, signedIn, lock, retry } = state;
+  if (!target) return <section className="predict"><h2>Predict the next over</h2><p className="muted">Waiting for the live match…</p></section>;
   return (
-    <div className="panel-grid">
-      <section className="panel" aria-labelledby="predictions-heading">
-        <h2 id="predictions-heading">Predict the next over</h2>
-        {!target && <p className="score-message">Waiting for the live match…</p>}
-        {target && <p className="prediction-over">Over {target.over} · {target.team} batting</p>}
-        {target && !session && <p className="score-message"><a href="#account">Log in or sign up</a> to make a prediction.</p>}
-        {target && session && (chosen
-          ? <p role="status" ref={picked} tabIndex={-1}>You picked <strong>{labelFor(chosen.bucket)} runs</strong>.</p>
-          : (
-            <>
-              <p className="score-message" id="bucket-help">How many runs, including extras? Your first pick is final and locks on the first ball.</p>
-              <div className="buckets" role="group" aria-label={`Runs in over ${target.over}`} aria-describedby="bucket-help">
-                {buckets.map(({ value, label }) => (
-                  <button key={value} type="button" aria-disabled={pending} disabled={!connected || (!predictions && !predictionsFailed)} onClick={() => submit(value)}>{label}</button>
-                ))}
-              </div>
-            </>
+    <section className="predict" aria-labelledby="predict-heading">
+      <header>
+        {/* The buttons disappear after a pick, so this heading takes keyboard focus. */}
+        <h2 id="predict-heading" ref={picked} tabIndex={-1}>{chosen ? `You picked ${labelFor(chosen.bucket)} runs` : `Runs in over ${target.over}?`}</h2>
+        <span className="lock"><Icon name="lock" size={18} />{lock}</span>
+      </header>
+      {chosen ? (
+        <ul className="buckets">
+          {buckets.map(({ value, label }) => <li key={value} className="bucket" data-state={value === chosen.bucket ? 'picked' : 'missed'}><b>{label}</b><span> runs</span></li>)}
+        </ul>
+      ) : signedIn ? (
+        <div className="buckets" role="group" aria-label={`Runs in over ${target.over}`} aria-describedby="bucket-help">
+          {buckets.map(({ value, label }) => (
+            <button key={value} type="button" className="bucket" aria-disabled={pending} disabled={!connected || (!predictions && !predictionsFailed)} onClick={() => submit(value)}><b>{label}</b><span> runs</span></button>
           ))}
-        {error && <p className="error" role="alert">{error}</p>}
-        {session && predictionsFailed && (
-          <p className="error" role="alert">Couldn’t load your predictions. <button type="button" className="switch" onClick={() => setReload((count) => count + 1)}>Retry</button></p>
-        )}
-        {session && !predictions && !predictionsFailed && <p className="score-message">Loading your picks…</p>}
-        {session && predictions?.length === 0 && <p className="score-message">You haven’t made a pick yet.</p>}
-        {session && !!predictions?.length && (
-          <>
-            <h3>Your recent picks</h3>
-            <ul className="picks">
-              {predictions.slice(0, 5).map((prediction) => (
-                <li key={`${prediction.innings}-${prediction.over}`}>
-                  <span>Match {Math.ceil(prediction.innings / 2)}, innings {(prediction.innings - 1) % 2 + 1}, over {prediction.over}: {labelFor(prediction.bucket)}</span>
-                  <strong>{resultText(prediction)}</strong>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
-      <section className="panel" aria-labelledby="leaderboard-heading">
-        <h2 id="leaderboard-heading">Leaderboard</h2>
-        <p className="score-message">10 points for the right range, 3 for the one next to it.</p>
-        {!leaderboard && !leaderboardFailed && <p className="score-message">Loading the leaderboard…</p>}
-        {leaderboardFailed && (
-          <p className="error" role="alert">Couldn’t load the leaderboard. <button type="button" className="switch" onClick={() => setReload((count) => count + 1)}>Retry</button></p>
-        )}
-        {leaderboard?.length === 0 && <p>No predictions yet. Be the first.</p>}
-        {!!leaderboard?.length && (
-          <table className="leaderboard">
-            <thead><tr><th scope="col">Rank</th><th scope="col">Fan</th><th scope="col">Points</th></tr></thead>
-            <tbody>
-              {leaderboard.map((entry) => (
-                <tr key={entry.userId} data-you={entry.userId === session?.user.id}>
-                  <td>{entry.rank}</td>
-                  <td>{entry.name}{entry.userId === session?.user.id && ' (you)'}</td>
-                  <td>{entry.points}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-    </div>
+        </div>
+      ) : (
+        <div className="buckets">
+          {buckets.map(({ value, label }) => <a key={value} className="bucket" href="#signup"><b>{label}</b><span> runs<i className="visually-hidden">, create an account to pick</i></span></a>)}
+        </div>
+      )}
+      <p className="muted" id="bucket-help">
+        {chosen ? `${target.team}, over ${target.over}. We’ll score your pick when the over ends.`
+          : !connected ? 'Predictions open again when you’re back online.'
+          : signedIn ? `${target.team} batting, extras included. Your first pick is final.`
+          : <>{target.team} batting, extras included. <a href="#signup">Create an account</a> or <a href="#login">log in</a> to pick.</>}
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {signedIn && predictionsFailed && <p className="error" role="alert">Couldn’t load your predictions. <button type="button" className="link" onClick={retry}>Retry</button></p>}
+    </section>
+  );
+}
+
+export function RecentPicks({ state: { predictions, predictionsFailed, signedIn } }: { state: PredictionState }) {
+  if (!signedIn || (!predictions && predictionsFailed)) return null;
+  return (
+    <section aria-labelledby="picks-heading">
+      <h2 id="picks-heading">Your picks</h2>
+      {!predictions && <p className="muted">Loading your picks…</p>}
+      {predictions?.length === 0 && <p className="muted">You haven’t made a pick yet.</p>}
+      {!!predictions?.length && (
+        <ul className="picks">
+          {predictions.slice(0, 5).map((prediction) => (
+            <li key={`${prediction.innings}-${prediction.over}`}>
+              <strong>Over {prediction.over}: {labelFor(prediction.bucket)} runs</strong>
+              <strong>{resultText(prediction)}</strong>
+              <span>Match {Math.ceil(prediction.innings / 2)}, innings {(prediction.innings - 1) % 2 + 1}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function Leaderboard({ state: { leaderboard, leaderboardFailed, userId, retry } }: { state: PredictionState }) {
+  return (
+    <section aria-labelledby="leaderboard-heading">
+      <h2 id="leaderboard-heading">Leaderboard</h2>
+      <p className="muted">10 points for the right range, 3 for the one next to it.</p>
+      {!leaderboard && !leaderboardFailed && <p className="muted">Loading the leaderboard…</p>}
+      {leaderboardFailed && <p className="error" role="alert">Couldn’t load the leaderboard. <button type="button" className="link" onClick={retry}>Retry</button></p>}
+      {leaderboard?.length === 0 && <p>No predictions yet. Be the first.</p>}
+      {!!leaderboard?.length && (
+        <table className="leaderboard">
+          <thead><tr><th scope="col">Rank</th><th scope="col">Fan</th><th scope="col">Points</th></tr></thead>
+          <tbody>
+            {leaderboard.map((entry) => (
+              <tr key={entry.userId} data-you={entry.userId === userId}>
+                <td>{entry.rank}</td>
+                <td>{entry.name}{entry.userId === userId && ' (you)'}</td>
+                <td>{entry.points}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }

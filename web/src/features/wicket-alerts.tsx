@@ -89,25 +89,25 @@ export function WicketAlerts() {
     return 'off';
   });
 
+  const usable = state === 'off' || state === 'on';
   return (
-    <section className="panel" aria-labelledby="alerts-heading">
-      <h2 id="alerts-heading">Wicket alerts</h2>
-      <p className="score-message" role="status">
-        {state === 'checking' && !error && 'Checking this browser…'}
+    <div className="alerts">
+      <header>
+        <h2 id="alerts-heading">Wicket alerts</h2>
+        {usable && <button type="button" className="switch" role="switch" aria-checked={state === 'on'} aria-labelledby="alerts-heading" aria-disabled={pending} onClick={state === 'off' ? enable : disable} />}
+      </header>
+      <p className="muted" role="status">
+        {pending && 'Please wait…'}
+        {!pending && state === 'checking' && !error && 'Checking this browser…'}
         {state === 'unsupported' && 'This browser doesn’t support alerts here. On iPhone or iPad, add the app to your Home Screen and open it from there.'}
         {state === 'unavailable' && 'Wicket alerts aren’t available right now.'}
-        {state === 'blocked' && 'Notifications are blocked. Allow them for this site in your browser settings, then reload.'}
-        {state === 'off' && 'Get a notification when a wicket falls, even with this page closed. The demo match can lose more than one wicket a minute.'}
-        {state === 'on' && 'Alerts are on for this browser.'}
+        {!pending && state === 'blocked' && 'Notifications are blocked. Allow them for this site in your browser settings, then reload.'}
+        {!pending && state === 'off' && 'Off. Turn this on to hear about every wicket, even with the page closed. That can be more than one a minute.'}
+        {!pending && state === 'on' && 'On for this browser. You’ll hear about every wicket, even with the page closed. That can be more than one a minute.'}
       </p>
-      {(state === 'off' || state === 'on') && (
-        <button type="button" aria-disabled={pending} onClick={state === 'off' ? enable : disable}>
-          {pending ? 'Please wait…' : state === 'off' ? 'Enable wicket alerts' : 'Turn off wicket alerts'}
-        </button>
-      )}
       {error && (
-        <p className="error" role="alert">{error} {state === 'checking' && <button type="button" className="switch" onClick={() => setReload((count) => count + 1)}>Retry</button>}</p>
+        <p className="error" role="alert">{error} {state === 'checking' && <button type="button" className="link" onClick={() => setReload((count) => count + 1)}>Retry</button>}</p>
       )}
-    </section>
+    </div>
   );
 }

@@ -99,8 +99,9 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Predictions, over settlement and live leaderboard | Implemented in Phase 4 and checked on the live app |
 | Fan chat, AI commentary and Ask the match | Implemented in Phase 5 and tested locally with a fake Gemini server. Checked on the live app with real Gemini. |
 | Loading and error states, keyboard use and accessibility | Implemented in Phase 6 and checked on the live app |
-| Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps checked on the live app; the two-replica Railway check is pending. |
-| Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. Real push delivery and microphone checks pending. |
+| Redesigned phone and desktop interface | Browser tests pass on the production build running locally against the live API. |
+| Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps and event sharing between two Railway replicas checked on the live app. Failover on Railway is still to be checked. |
+| Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. All three checked on the live app. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
 | Live app | [krikbuzz-live-production-0505c990.up.railway.app](https://krikbuzz-live-production-0505c990.up.railway.app) |
 
@@ -114,5 +115,6 @@ Connect the public GitHub repository to a Railway app service and add private Po
 - Claude Code helped improve accessibility and error states in Phase 6, and wrote the browser and restart tests.
 - Claude Code helped build and test the Phase 7 Redis fan-out, leader election and innings recaps.
 - Claude Code helped build and test the Phase 8 wicket alerts, offline scorecard and voice input.
-- Claude Code ran the live checks and limited AI commentary so chat and questions keep working within Gemini’s request limit.
+- Claude Code ran the live checks, including alerts and voice in a normal Chrome browser, and limited AI commentary so chat and questions keep working within Gemini’s request limit.
+- Claude Code designed and built the scoreboard interface for phones and desktop, and updated the browser tests for it.
 - At runtime the app uses Gemini to moderate chat, choose three innings highlights, write a short reaction to wickets, fours and sixes, and choose which stored stat answers a question.

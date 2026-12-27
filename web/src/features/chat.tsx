@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Icon } from '../lib/icons';
 import type { ChatMessage, LiveMatchState } from '../lib/live-feed';
 
-type Props = { live: LiveMatchState; session: { token: string } | null; onSessionExpired: () => void };
+type Props = { live: LiveMatchState; session: { token: string; user: { id: string } } | null; active: boolean; onSessionExpired: () => void };
 
-export function Chat({ live, session, onSessionExpired }: Props) {
+export function Chat({ live, session, active, onSessionExpired }: Props) {
   const [history, setHistory] = useState<ChatMessage[]>();
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -32,7 +33,7 @@ export function Chat({ live, session, onSessionExpired }: Props) {
   const latest = messages.at(-1)?.id;
   useEffect(() => {
     if (atEnd.current && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [latest]);
+  }, [latest, active]);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -67,28 +68,33 @@ export function Chat({ live, session, onSessionExpired }: Props) {
   }
 
   return (
-    <section className="panel" aria-labelledby="chat-heading">
-      <h2 id="chat-heading">Fan chat</h2>
-      {!history && !failed && <p className="score-message">Loading messages…</p>}
-      {failed && <p className="error" role="alert">Couldn’t load the chat. <button type="button" className="switch" onClick={() => setReload((count) => count + 1)}>Retry</button></p>}
-      {history && !messages.length && <p className="score-message">No messages yet. Say hello.</p>}
-      {!!messages.length && (
-        <div
-          className="chat-log" ref={log} role="log" aria-label="Chat messages" tabIndex={0}
-          onScroll={({ currentTarget: list }) => { atEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40; }}
-        >
-          <ol>
-            {messages.map((message) => <li key={message.id}><strong>{message.name}</strong>{message.text}</li>)}
-          </ol>
+    <div className="talk">
+      <h2 className="visually-hidden">Fan chat</h2>
+      <div
+        className="talk-log" ref={log} role="log" aria-label="Chat messages" tabIndex={0}
+        onScroll={({ currentTarget: list }) => { atEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40; }}
+      >
+        {!history && !failed && <p className="muted">Loading messages…</p>}
+        {failed && <p className="error" role="alert">Couldn’t load the chat. <button type="button" className="link" onClick={() => setReload((count) => count + 1)}>Retry</button></p>}
+        {history && !messages.length && <p className="muted">No messages yet. Say hello.</p>}
+        {messages.map((message) => {
+          const mine = message.userId === session?.user.id;
+          return <p key={message.id} className="bubble" data-mine={mine}><b className={mine ? 'visually-hidden' : undefined}>{mine ? 'You' : message.name}</b>{message.text}</p>;
+        })}
+      </div>
+      {session ? (
+        <form className="composer" onSubmit={send}>
+          {error && <p className="error" role="alert">{error}</p>}
+          <input aria-label="Message" placeholder="Message the fans" value={text} onChange={(event) => setText(event.target.value)} maxLength={280} autoComplete="off" required />
+          <button type="submit" className="square" aria-label={pending ? 'Sending…' : 'Send'} aria-disabled={pending}><Icon name="send" /></button>
+        </form>
+      ) : (
+        <div className="gate">
+          <p>Join the chat with a free account.</p>
+          <a className="button" href="#signup">Create account</a>
+          <a className="button secondary" href="#login">Log in</a>
         </div>
       )}
-      {session ? (
-        <form onSubmit={send}>
-          <label>Message<input value={text} onChange={(event) => setText(event.target.value)} maxLength={280} autoComplete="off" required /></label>
-          {error && <p className="error" role="alert">{error}</p>}
-          <button type="submit" aria-disabled={pending}>{pending ? 'Sending…' : 'Send'}</button>
-        </form>
-      ) : <p className="score-message"><a href="#account">Log in or sign up</a> to join the chat.</p>}
-    </section>
+    </div>
   );
 }
