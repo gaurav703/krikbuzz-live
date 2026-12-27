@@ -71,6 +71,7 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
     setBowled(undefined);
   }, 'Could not save that. Try again in a moment.');
   const bowl = () => act(async () => {
+    setBowled(undefined);
     const result = await request<{ ball: Ball }>('simulate', 'POST', choice ? { outcome: choice } : {});
     if (!result) return;
     setBowled({ ball: result.ball, saved: choice === 'wicket' && !result.ball.wicket });
@@ -125,7 +126,8 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
               </button>
             ))}
           </div>
-          <div role="status">
+          {error && <p className="error" role="alert">{error}</p>}
+          <div role="status" hidden={Boolean(error)}>
             {bowled ? (
               <div className="bowled">
                 <BallMarker ball={bowled.ball} />
@@ -140,7 +142,7 @@ export function AdminPanel({ live, token, onSessionExpired }: Props) {
           <button type="button" className="button" aria-disabled={pending} onClick={bowl}>{outcomes.find(({ value }) => value === choice)?.action ?? 'Bowl a random ball'}</button>
         </section>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {!manual && error && <p className="error" role="alert">{error}</p>}
     </>
   );
 }

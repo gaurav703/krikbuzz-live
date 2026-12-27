@@ -100,7 +100,7 @@ export function Board({ live, mode, desktop }: { live: LiveMatchState; mode: Boa
       </div>
       {score && mode === 'full' && (
         <>
-          <div className="plates" role="img" aria-label={`${count(score.runs, 'run')} for ${count(score.wickets, 'wicket')} after ${score.overs} overs`}>
+          <div className="plates" data-digits={`${score.runs}${score.wickets}`.length} role="img" aria-label={`${count(score.runs, 'run')} for ${count(score.wickets, 'wicket')} after ${score.overs} overs`}>
             <Plate label="Runs" value={String(score.runs)} />
             <Plate label="Wickets" value={String(score.wickets)} />
             <Plate label="Overs" value={score.overs} />

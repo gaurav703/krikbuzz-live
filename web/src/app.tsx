@@ -56,6 +56,9 @@ export function App() {
   const previous = useRef(route);
   const focusScreen = useRef(false);
   const expired = useRef(false);
+  // Changing the visitor clears chat drafts and questions, so the next person never sees them.
+  const [visitor, setVisitor] = useState(0);
+  const lastUser = useRef(session?.user.id);
   useEffect(() => {
     if (!titles[route]) lastTab.current = route;
     if (previous.current === route) return;
@@ -84,6 +87,8 @@ export function App() {
         return;
       }
       const signedIn = { token: result.token, user: result.user };
+      if (lastUser.current && lastUser.current !== signedIn.user.id) setVisitor((count) => count + 1);
+      lastUser.current = signedIn.user.id;
       sessionStorage.setItem(storageKey, JSON.stringify(signedIn));
       setSession(signedIn);
       focusScreen.current = true;
@@ -115,6 +120,7 @@ export function App() {
       if (!response.ok) throw new Error('Sign out failed');
       sessionStorage.removeItem(storageKey);
       focusScreen.current = true;
+      setVisitor((count) => count + 1);
       setSession(null);
     } catch {
       setError('Could not sign out. Try again in a moment.');
@@ -171,8 +177,8 @@ export function App() {
                 </div>
               )}
               {/* Chat, questions and alerts stay mounted, so drafts and subscriptions survive a tab change. */}
-              <div hidden={panel !== 'chat'} className="fill"><Chat live={live} session={session} active={panel === 'chat'} onSessionExpired={expireSession} /></div>
-              <div hidden={panel !== 'ask'} className="fill"><Ask /></div>
+              <div hidden={panel !== 'chat'} className="fill"><Chat key={visitor} live={live} session={session} active={panel === 'chat'} onSessionExpired={expireSession} /></div>
+              <div hidden={panel !== 'ask'} className="fill"><Ask key={visitor} /></div>
               {(panel === 'login' || panel === 'signup') && (
                 <form key={mode} className="account-form" onSubmit={submit}>
                   <h2>{mode === 'signup' ? 'Create your account' : 'Log in'}</h2>

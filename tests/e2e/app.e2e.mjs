@@ -208,6 +208,17 @@ test('an admin runs the match while a fan watches', { skip: (!adminEmail || !adm
   assert.ok(box.y + box.height <= 745, `The bowl button ends at ${box.y + box.height}px on a laptop`);
   await check('manual');
 
+  // A failed ball must replace the last success and be visible above the button.
+  await page.setViewportSize({ width: 1470, height: 745 });
+  await page.route('**/simulate', (route) => route.abort());
+  await button.click();
+  const failure = page.getByText('Could not confirm that ball', { exact: false });
+  await failure.waitFor();
+  assert.equal(await page.locator('.bowled').count(), 0, 'An old result is still shown');
+  const place = await failure.boundingBox();
+  assert.ok(place.y + place.height <= 745, 'The error is below the screen');
+  await page.unroute('**/simulate');
+
   await automatic.click();
   await page.getByText('Time between balls').waitFor();
   await page.getByRole('button', { name: '2 sec', exact: true }).click();
@@ -217,6 +228,52 @@ test('an admin runs the match while a fan watches', { skip: (!adminEmail || !adm
   await page.locator('.role').waitFor();
   await check('account');
   assert.deepEqual(errors, []);
+});
+
+test('the next person to sign in starts with a clean chat and questions', { timeout: 60000 }, async (t) => {
+  const { page } = await open(t);
+  await signUp(page);
+  await page.goto(`${base}/#ask`);
+  await page.getByRole('button', { name: 'Who is the top scorer?' }).click();
+  await page.locator('.answer').waitFor();
+  await tab(page, 'Chat');
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await message.fill('A private draft');
+  await tab(page, 'Match');
+  await tab(page, 'Chat');
+  assert.equal(await message.inputValue(), 'A private draft', 'Changing tabs must keep a draft');
+  await page.goto(`${base}/#account`);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('heading', { name: 'Log in' }).waitFor();
+  await signUp(page);
+  await tab(page, 'Chat');
+  assert.equal(await message.inputValue(), '');
+  await tab(page, 'Ask');
+  assert.equal(await page.locator('.answer').count(), 0);
+});
+
+test('the largest scores fit every phone', { timeout: 30000 }, async (t) => {
+  const { page } = await open(t);
+  let score = { runs: 0, wickets: 0 };
+  await page.routeWebSocket(/\/ws\?/, () => {});
+  await page.route('**/api/matches', async (route) => {
+    const response = await route.fetch();
+    const { matches } = await response.json();
+    await route.fulfill({ response, json: { matches: matches.map((match) => ({ ...match, score: { ...match.score, ...score, overs: '4.4' } })) } });
+  });
+  await page.route('**/api/matches/demo/balls**', (route) => route.fulfill({ json: { balls: [] } }));
+  for (const [runs, wickets] of [[8, 0], [48, 3], [48, 10], [188, 0], [188, 10]]) {
+    score = { runs, wickets };
+    await page.addInitScript(() => localStorage.clear());
+    await page.goto(base);
+    await page.locator('.plates').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 340, 360, 375, 390, 412, 430, 480]) {
+      await page.setViewportSize({ width, height: 800 });
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(extra <= 0, `${runs}/${wickets} is ${extra}px too wide at ${width}px`);
+    }
+  }
 });
 
 test('failed requests offer a retry that recovers', { timeout: 60000 }, async (t) => {
