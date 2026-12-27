@@ -113,7 +113,7 @@ Connect the public GitHub repository to a Railway app service and add private Po
 | Admin screen: automatic or manual bowling, time between balls, chosen results | Tested locally with two processes and in Chrome. Manual mode, a chosen result and the return to automatic checked on the live app. |
 | Match ending: winner screen, one-minute break and **Start match now** | Tested locally with two processes and in Chrome. The winner screen, countdown and automatic restart checked on the live app. |
 | Full scorecard: batting, bowling, extras and fall of wickets | Tested locally and checked on the live app |
-| Four, six and wicket moments, run chart, player of the match, prediction result message and link preview | Tested locally in Chrome |
+| Four, six and wicket moments, run chart, player of the match, prediction result message and link preview | Tested locally in Chrome. All except the prediction message checked on the live app. |
 | Redis fan-out, simulator failover and innings recaps | Implemented in Phase 7 and tested locally with two processes. Recaps and event sharing between two Railway replicas checked on the live app. A redeploy handed the live match to new replicas with no missed balls; a sudden crash was tested locally. |
 | Wicket alerts, offline scorecard and voice questions | Implemented in Phase 8. All three checked on the live app. |
 | Public GitHub repo | [gaurav703/krikbuzz-live](https://github.com/gaurav703/krikbuzz-live) |
